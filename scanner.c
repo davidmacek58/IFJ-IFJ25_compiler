@@ -3,7 +3,7 @@
 *Soubor: scanner.c
 *Autori: xmacekd00 (David Macek),
 */
-void scanner()
+void get_token()
 {
     return;
 }
