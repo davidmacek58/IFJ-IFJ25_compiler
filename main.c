@@ -9,6 +9,5 @@
 
 int main(void)
 {
-    printf("je to v pici, ted jsem to zjistil\n");
     return 0;
 }
