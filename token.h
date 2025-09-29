@@ -58,4 +58,4 @@ typedef struct{
         char* str;
         char single_char;
     }attrib;
-}token_t;
+}token;
