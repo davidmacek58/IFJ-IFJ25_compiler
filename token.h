@@ -5,59 +5,59 @@
 */
 
 typedef enum{
-    TT_LOCAL_ID, //str
-    TT_KW_class, //str
-    TT_KW_if, //str
-    TT_KW_else, //str
-    TT_KW_is, //str
-    TT_KW_null, //str
-    TT_KW_return, //str
-    TT_KW_var, //str
-    TT_KW_while, //str
-    TT_KW_Ifj, //str
-    TT_KW_static, //str
-    TT_KW_import, //str
-    TT_KW_for, //str
-    TT_KW_Num, //str
-    TT_KW_String, //str
-    TT_KW_Null, //str
-    TT_GLOBAL_ID, //str
-    TT_IFJ_FUNCTION, //str
-    TT_UINT, //uint_num
-    TT_FLOAT, //double_num
-    TT_STRING, //str
-    TT_MULTI_LINE_STRING, //str
-    TT_PLUS, //single_char
-    TT_MINUS, //single_char
-    TT_MUL, //single_char
-    TT_DIV, //single_char
-    TT_LESSER, //single_char
-    TT_GREATER, //single_char
-    TT_LESSER_EQ, //str
-    TT_GREATER_EQ, //str
-    TT_EQUAL, //str
-    TT_NOT_EQUAL, //str
-    TT_ASSTT_IGN, //single_char
-    LPAR, //single_char
-    TT_RPAR, //single_char
-    TT_L_CURLY_BR, //single_char
-    TT_R_CURLY_BR,//single_char
-    TT_COMMA, //single_char
-    TT_DOT, //single_char
-    TT_EOL, //single_char
-    TT_ONE_LINE_COMMENT, //str
-    TT_MULTI_LINE_COMMENT, //str
-    TT_END_OF_FILE, //nothing
-    TT_INVALID //nothing
+    TT_LOCAL_ID, 
+    TT_KW_class, 
+    TT_KW_if, 
+    TT_KW_else, 
+    TT_KW_is, 
+    TT_KW_null, 
+    TT_KW_return, 
+    TT_KW_var, 
+    TT_KW_while, 
+    TT_KW_Ifj, 
+    TT_KW_static, 
+    TT_KW_import, 
+    TT_KW_for, 
+    TT_KW_Num, 
+    TT_KW_String, 
+    TT_KW_Null, 
+    TT_GLOBAL_ID, 
+    TT_IFJ_FUNCTION, 
+    TT_UINT, 
+    TT_FLOAT, 
+    TT_STRING, 
+    TT_MULTI_LINE_STRING, 
+    TT_PLUS, 
+    TT_MINUS, 
+    TT_MUL, 
+    TT_DIV, 
+    TT_LESSER, 
+    TT_GREATER, 
+    TT_LESSER_EQ, 
+    TT_GREATER_EQ, 
+    TT_EQUAL, 
+    TT_NOT_EQUAL, 
+    TT_ASSIGN, 
+    TT_LPAR, 
+    TT_RPAR, 
+    TT_L_CURLY_BR, 
+    TT_R_CURLY_BR,
+    TT_COMMA, 
+    TT_DOT, 
+    TT_EOL, 
+    TT_ONE_LINE_COMMENT, 
+    TT_MULTI_LINE_COMMENT, 
+    TT_END_OF_FILE, 
+    TT_INVALID
 }token_type;
 
 typedef struct{
+    char* str;
+    unsigned free_index;
+    unsigned max_index;
+}raw_token;
+
+typedef struct{
     token_type type;
-    union 
-    {
-        unsigned uint_num;
-        double double_num;
-        char* str;
-        char single_char;
-    }attrib;
+    raw_token* rt;
 }token_t;
