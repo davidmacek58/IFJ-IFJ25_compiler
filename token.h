@@ -21,6 +21,8 @@ typedef enum{
     TT_KW_Num, 
     TT_KW_String, 
     TT_KW_Null, 
+    TT_KW_TRUE,
+    TT_KW_FALSE,
     TT_GLOBAL_ID, 
     TT_IFJ_FUNCTION, 
     TT_UINT, 
@@ -48,7 +50,10 @@ typedef enum{
     TT_ONE_LINE_COMMENT, 
     TT_MULTI_LINE_COMMENT, 
     TT_END_OF_FILE, 
-    TT_INVALID
+    TT_INVALID,
+    TT_AND,
+    TT_OR,
+    TT_NOT
 }token_type;
 
 typedef struct{

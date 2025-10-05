@@ -61,7 +61,11 @@ raw_token* raw_token_init()
         free(rt);
         return NULL;
     }
-    else return rt;
+    else
+    {
+        rt->str[0]='\0';
+        return rt;
+    } 
 }
 //done
 void raw_token_dispose(raw_token* rt)
@@ -123,6 +127,8 @@ char_type get_char_type(char c)
     else if(c=='"') return CT_DOUBLE_QUOTE;
     else if(c=='=') return CT_EQ_SIGN;
     else if(c=='!') return CT_EXCL_MARK;
+    else if(c=='&') return CT_AND;
+    else if(c=='|') return CT_OR;
     else if(c=='/') return CT_SLASH;
     else if(c=='<') return CT_LESSER;
     else if(c=='>') return CT_GREATER;
@@ -151,9 +157,9 @@ int not_state(token_t* token,reader* reader)
     //invalid 'not equal' operator, push back char and return invalid token
     else
     {
+        token->type=TT_NOT;
         rungetc(reader,c);
-        token->type=TT_INVALID;
-        return 1;
+        return 0;
     }
     return 99;
 }
@@ -299,19 +305,245 @@ int slash_state(token_t* token, int* current_char)
     current_char=current_char;
     return 99;
 }
-
-int single_line_string_state(token_t* token, reader* reader, int c)
+//done
+int hex_to_int(char c)  
 {
-    token=token;
-    reader=reader;
-    return 99;
+    switch(c)
+    {
+        case '0':
+            return 0;
+        case '1':
+            return 1;
+        case '2':
+            return 2;
+        case '3':
+            return 3;
+        case '4':
+            return 4;
+        case '5':
+            return 5;
+        case '6':
+            return 6;
+        case '7':
+            return 7;
+        case '8':
+            return 8;
+        case '9':
+            return 9;
+        case 'a':
+            return 10;
+        case 'b':
+            return 11;
+        case 'c':
+            return 12;
+        case 'd':
+            return 13;
+        case 'e':
+            return 14;
+        case 'f':
+            return 15;
+        case 'A':
+            return 10;
+        case 'B':
+            return 11;
+        case 'C': 
+            return 12;
+        case 'D':
+            return 13;
+        case 'E':
+            return 14;
+        case 'F':
+            return 15;
+    }
 }
-
-int multi_line_string_state(token_t* token, reader* reader)
+//done
+int add_hex_char(token_t* token, reader* reader)
 {
+    if(!token || !reader || !token->rt->str || !token->rt) return 99;
     int err_code=0;
     int c = rgetc(reader);
+    int ascii_val=0;
+    //valid hex char check
+    if((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))
+    {
+        //first hex digit to int
+        ascii_val+=hex_to_int((char)c)*16;
+        c=rgetc(reader);
+        //second hex digit validity check
+        if((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))
+        {
+            ascii_val+=hex_to_int((char)c);
+            err_code=raw_token_addchar(token->rt,(char)ascii_val);
+            if(err_code) return err_code;
+            return 0;
+        }
+        else
+        {
+            rungetc(reader,c);
+            return 1;
+        }
+    }
+    else
+    {
+        rungetc(reader,c);
+        return 1;
+    }
+}
+//done
+int add_escape_char(token_t* token, reader* reader)
+{
+    int err_code=0;
+    int c= rgetc(reader);
+    switch(c)
+    {
+        case '"':
+            err_code=raw_token_addchar(token->rt,'"');
+            if(err_code) return err_code;
+            break;
+
+        case '\\':
+            err_code=raw_token_addchar(token->rt,'\\');
+            if(err_code) return err_code;
+            break;
+
+        case 'n':
+            err_code=raw_token_addchar(token->rt,'\n');
+            if(err_code) return err_code;
+            break;
+
+        case 't':
+            err_code=raw_token_addchar(token->rt,'\t');
+            if(err_code) return err_code;
+            break;
+
+        case 'r':
+            err_code=raw_token_addchar(token->rt,'\r');
+            if(err_code) return err_code;
+            break;
+
+        case 'x':
+            err_code=add_hex_char(token,reader);
+            if(err_code) return err_code;
+            break;
+
+        default:
+            rungetc(reader,c);
+            return 1;
+    }
+    return 0;
+}
+//done
+int single_line_string_state(token_t* token, reader* reader, int c)
+{
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+
+    int err_code=0;
+    while(c!='"')
+    {
+        //character is valid non-escape character
+        if(c!='"' && c!='\\' && c>31 && c<127)
+        {
+            err_code=raw_token_addchar(token->rt,(char)c);
+            if(err_code) return err_code;
+        }
+        //escape sequence
+        else if(c=='\\')
+        {
+            err_code=add_escape_char(token,reader);
+            if(err_code) return err_code;  
+        }
+        else
+        {
+            rungetc(reader,c);
+            token->type=TT_INVALID;
+            return 1;
+        }
+        c=rgetc(reader);
+    }
+    token->type=TT_STRING;
+    return 0;
+}
+//done zjistit podminky odstraneni \n
+int rm_last_white_space_line(token_t* token)
+{
+    if(!token || !token->rt->str) return 99;
+    int new_free_index = token->rt->free_index-1;
+
+    if(new_free_index>=0 && token->rt->str[new_free_index]=='\n')
+    {
+        token->rt->str[new_free_index]='\0';
+        token->rt->free_index=new_free_index;
+        return 0;
+    }
+
+    //remove spaces, tabs and \n after last /n
+    while(new_free_index>=0 && (token->rt->str[new_free_index]==' ' || token->rt->str[new_free_index]=='\t'))
+    {
+        new_free_index--;
+        if(token->rt->str[new_free_index]!=' ' && token->rt->str[new_free_index] != '\t'
+         && token->rt->str[new_free_index]!='\n')
+        {
+            return 0;
+        }
+        else if(token->rt->str[new_free_index]=='\n')
+        {
+            token->rt->str[new_free_index]='\0';
+            token->rt->free_index=new_free_index;
+            return 0;
+        }
+    }
+    return 0;
+}
+//done
+int rm_white_space_start(token_t* token, reader* reader)
+{
+    if(!token || !reader) return 99;
+    //new_rt is a temp buffer for storing the string with all characters
+    raw_token* new_rt = raw_token_init();
+    if(!new_rt || !new_rt->str)return 99;
+
+    int err_code=0;
+
+    int c = rgetc(reader);
+    //add all white spaces to the new_rt
+    while(c==' ' || c=='\t')
+    {
+        err_code=raw_token_addchar(new_rt,(char)c);
+        if(err_code) 
+        {
+            raw_token_dispose(new_rt);
+            return err_code;
+        }
+        c=rgetc(reader);
+    }
+    //if the first character after white spaces is \n, then throw the white spaces away
+    if(c=='\n')
+    {
+        raw_token_dispose(new_rt);
+        return 0;
+    }
+    //if the first character after white spaces is not \n, then continue with new_rt
+    else
+    {
+        rungetc(reader,c);
+        raw_token_dispose(token->rt);
+        token->rt=new_rt;
+        return 0;
+    }
+
+}
+//done
+int multi_line_string_state(token_t* token, reader* reader)
+{   
+    if(!token || !reader || !token->rt->str) return 99;
+    //remove white spaces from the start of the string
+    
+    int err_code = rm_white_space_start(token,reader);
+    if(err_code) return err_code;
+
+    int c = rgetc(reader);
     int quotes_in_a_row=0;
+    //loop till 3 double quotes in a row
     while(quotes_in_a_row<3)
     {
         if(c=='"')
@@ -332,15 +564,18 @@ int multi_line_string_state(token_t* token, reader* reader)
             token->type=TT_INVALID;
             return 1;
         }
+        c=rgetc(reader);
     }
+    rungetc(reader,c);
     //remove last 3 '"' characters from the string
     for(int i=0;i<3;i++) err_code=raw_token_remove_last(token->rt);
     if(err_code) return err_code;
     //post process string
-    
-    return 0;
+    err_code=rm_last_white_space_line(token);
+    token->type=TT_MULTI_LINE_STRING;
+    return err_code;
 }
-
+//done
 int double_q_state(token_t* token, reader* reader)
 {
     int err_code=0;
@@ -366,8 +601,6 @@ int double_q_state(token_t* token, reader* reader)
     else
     {
         rungetc(reader,c);
-        err_code=raw_token_addchar(token->rt,'\0');
-        if(err_code) return err_code;
         token->type=TT_STRING;
         return 0;
     }
@@ -534,39 +767,70 @@ int zero_num_state(token_t* token, int* current_char)
     current_char=current_char;
     return 1;
 }
+//done
+int and_state(token_t* token, reader* reader)
+{
+    if(!token || !reader || !token->rt->str) return 99;
 
+    int err_code = raw_token_addchar(token->rt,'&');
+    if(err_code) return err_code;
 
-int get_token(token_t* token, reader* reader)
-{   if(!token || !reader) return 99;
-    token->rt=raw_token_init();
-    if(!token->rt) return 99;
-
-    token->type=TT_INVALID;
-
-    int current_char = rgetc(reader);
-
-    //first token character is end of file
-    if(current_char== EOF)
+    int c = rgetc(reader);
+    if(c=='&')
     {
-        token->type=TT_END_OF_FILE;
+        err_code=raw_token_addchar(token->rt,c);
+        if(err_code) return err_code;
+        token->type=TT_AND;
         return 0;
     }
-    //skip all white spaces (' ', '\t')
-    while(current_char==' ' || current_char=='\t')
+    else
     {
-        current_char=rgetc(reader);
-        if(current_char==EOF)
-        {
-            token->type=TT_END_OF_FILE;
-            return 0;
-        }
+        rungetc(reader,c);
+        token->type=TT_INVALID;
+        return 1;
     }
+    return 99;
+}
+//done
+int or_state(token_t* token, reader* reader)
+{
+    if(!token || !reader || !token->rt->str) return 99;
 
+    int err_code = raw_token_addchar(token->rt,'|');
+    if(err_code) return err_code;
+
+    int c = rgetc(reader);
+    if(c=='|')
+    {
+        err_code=raw_token_addchar(token->rt,c);
+        if(err_code) return err_code;
+        token->type=TT_OR;
+        return 0;
+    }
+    else
+    {
+        rungetc(reader,c);
+        token->type=TT_INVALID;
+        return 1;
+    }
+    return 99;
+}
+//done
+int start_state(token_t* token, reader* reader, int current_char)
+{
     char_type current_char_type = get_char_type((char)current_char);
     int err_code=0;
 
     switch(current_char_type)
     {
+        case (CT_AND):
+            err_code=and_state(token,reader);
+            break;
+
+        case (CT_OR):
+            err_code=or_state(token,reader);
+            break;
+
         case(CT_ZERO):
             err_code=zero_num_state(token,&current_char);
             break;
@@ -588,7 +852,7 @@ int get_token(token_t* token, reader* reader)
             break;
 
         case(CT_DOUBLE_QUOTE):
-            err_code=double_q_state(token,&current_char);
+            err_code=double_q_state(token,reader);
             break;
 
         case(CT_SLASH):
@@ -617,20 +881,48 @@ int get_token(token_t* token, reader* reader)
 
         case(CT_INVALID_CHAR):
             err_code=1;
-            token->type=TT_INVALID;
             break;
 
         default:
             err_code=99;
-            token->type=TT_INVALID;
             break;
     }
+    return err_code;
+}
+
+int get_token(token_t* token, reader* reader)
+{   if(!token || !reader) return 99;
+    token->rt=raw_token_init();
+    if(!token->rt) return 99;
+
+    token->type=TT_INVALID;
+
+    int current_char = rgetc(reader);
+
+    //first char in token is end of file
+    if(current_char== EOF)
+    {
+        token->type=TT_END_OF_FILE;
+        return 0;
+    }
+    //skip all white spaces (' ', '\t')
+    while(current_char==' ' || current_char=='\t')
+    {
+        current_char=rgetc(reader);
+        if(current_char==EOF)
+        {
+            token->type=TT_END_OF_FILE;
+            return 0;
+        }
+    }
+
+    int err_code=start_state(token,reader,current_char);
+
     if(err_code)
     {
         token->type=TT_INVALID;
         raw_token_dispose(token->rt);
         token->rt=NULL;
     }
-    
     return err_code;
 }

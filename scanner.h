@@ -22,6 +22,8 @@ typedef enum{
     CT_GREATER,
     CT_EXCL_MARK,
     CT_INVALID_CHAR,
+    CT_AND,
+    CT_OR
 }char_type;
 
 typedef struct
