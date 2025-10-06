@@ -47,8 +47,6 @@ typedef enum{
     TT_COMMA, 
     TT_DOT, 
     TT_EOL, 
-    TT_ONE_LINE_COMMENT, 
-    TT_MULTI_LINE_COMMENT, 
     TT_END_OF_FILE, 
     TT_INVALID,
     TT_AND,

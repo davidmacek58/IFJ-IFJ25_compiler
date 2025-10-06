@@ -129,7 +129,6 @@ char_type get_char_type(char c)
     else if(c=='!') return CT_EXCL_MARK;
     else if(c=='&') return CT_AND;
     else if(c=='|') return CT_OR;
-    else if(c=='/') return CT_SLASH;
     else if(c=='<') return CT_LESSER;
     else if(c=='>') return CT_GREATER;
     else if(c=='+' || c=='-' || c=='*' || c=='(' || c==')' || c=='\n' ||
@@ -298,11 +297,80 @@ int special_char_state(token_t* token, char current_char)
     }
     return 99;
 }
-
-int slash_state(token_t* token, int* current_char)
+//done
+int single_line_comment_state(token_t* token, reader* reader)
 {
-    token=token;
-    current_char=current_char;
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    
+    int c = rgetc(reader);
+    //skip all characters of comment till \n or EOF
+    while(c!='\n' && c!=EOF)
+    {
+        c=rgetc(reader);
+    }
+    token->type=TT_EOL;
+    int err_code= raw_token_addchar(token->rt,'\n');
+    return err_code;
+}
+//done
+int multi_line_comment_state(token_t* token, reader* reader)
+{
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+
+    int counter =1;
+    //loop till multi line comment closing or EOF
+    while(counter>0)
+    {
+        int c = rgetc(reader);
+        //check for multi line comment closing
+        if(c=='*')
+        {
+            c=rgetc(reader);
+            if(c=='/') counter--;
+        }
+        //check for multi line comment opening
+        else if(c=='/')
+        {
+            c=rgetc(reader);
+            if(c=='*') counter++;
+        }
+        //check EOF
+        else if(c==EOF)
+        {
+            token->type=TT_INVALID;
+            return 1;
+        }
+    }
+    return 0;
+}
+//done
+int slash_state(token_t* token, reader* reader)
+{
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    int err_code=0;
+    int c = rgetc(reader);
+    //if next character is not '/' or '*', token is division operator
+    if(c!='/' && c!='*')
+    {
+        //add '/' to the raw token
+        err_code=raw_token_addchar(token->rt,'/');
+        if(err_code) return err_code;
+        token->type=TT_DIV;
+        rungetc(reader,c);
+        return 0;
+    }
+    //single line comment
+    else if(c=='/')
+    {
+        err_code=single_line_comment_state(token,reader);
+        return err_code;
+    }
+    //multi line comment
+    else if(c=='*')
+    {
+        err_code=multi_line_comment_state(token,reader);
+        return err_code;
+    }
     return 99;
 }
 //done
@@ -816,6 +884,24 @@ int or_state(token_t* token, reader* reader)
     return 99;
 }
 //done
+int skip_white_spaces(token_t* token, reader* reader, int * current_char)
+{
+    if(!token || !reader || !token->rt || !token->rt->str || !current_char) return 99;
+    while(*current_char==' ' || *current_char=='\t')
+    {
+        current_char=rgetc(reader);
+    }
+    rungetc(reader,*current_char);
+    return 0;
+}
+//done
+int skip_comments(token_t* token, reader* reader, int* current_char)
+{
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(*current_char=='/') return slash_state(token,reader);
+    return 0;
+}
+//done
 int start_state(token_t* token, reader* reader, int current_char)
 {
     char_type current_char_type = get_char_type((char)current_char);
@@ -853,10 +939,6 @@ int start_state(token_t* token, reader* reader, int current_char)
 
         case(CT_DOUBLE_QUOTE):
             err_code=double_q_state(token,reader);
-            break;
-
-        case(CT_SLASH):
-            err_code=slash_state(token,&current_char);
             break;
 
         case(CT_OTHER_SPECIAL_CHARS):
@@ -897,26 +979,31 @@ int get_token(token_t* token, reader* reader)
 
     token->type=TT_INVALID;
 
+    int err_code=0;
     int current_char = rgetc(reader);
 
-    //first char in token is end of file
-    if(current_char== EOF)
+    //skip all white spaces and comments, return if char is EOF
+    while(current_char==' ' || current_char=='\t' || current_char=='/' || current_char==EOF)
     {
-        token->type=TT_END_OF_FILE;
-        return 0;
-    }
-    //skip all white spaces (' ', '\t')
-    while(current_char==' ' || current_char=='\t')
-    {
-        current_char=rgetc(reader);
-        if(current_char==EOF)
+        //first char in token is end of file
+        if(current_char== EOF)
         {
             token->type=TT_END_OF_FILE;
             return 0;
         }
-    }
 
-    int err_code=start_state(token,reader,current_char);
+        //skip all white spaces (' ', '\t')
+        err_code=skip_white_spaces(token,reader,&current_char);
+        if(err_code) return err_code;
+        //skip comments
+        err_code=skip_comments(token,reader,&current_char);
+        if(err_code) return err_code;
+        if(token->type==TT_DIV) return 0;
+        if(token->type==TT_EOL) return 0;
+        current_char=rgetc(reader);
+    }
+    
+    err_code=start_state(token,reader,current_char);
 
     if(err_code)
     {
