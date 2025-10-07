@@ -51,7 +51,8 @@ typedef enum{
     TT_INVALID,
     TT_AND,
     TT_OR,
-    TT_NOT
+    TT_NOT,
+    TT_HEX_UINT
 }token_type;
 
 typedef struct{

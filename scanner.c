@@ -111,7 +111,7 @@ int raw_token_remove_last(raw_token* rt)
 
     return 0;
 }
-
+//mozna dodelam
 void key_word_check()
 {
     return;
@@ -374,7 +374,7 @@ int slash_state(token_t* token, reader* reader)
     return 99;
 }
 //done
-int hex_to_int(char c)  
+int hex_byte_to_int(char c)  
 {
     switch(c)
     {
@@ -435,7 +435,7 @@ int add_hex_char(token_t* token, reader* reader)
     if((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))
     {
         //first hex digit to int
-        ascii_val+=hex_to_int((char)c)*16;
+        ascii_val+=hex_byte_to_int((char)c)*16;
         c=rgetc(reader);
         //second hex digit validity check
         if((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))
@@ -821,19 +821,172 @@ int letter_I_state(token_t* token, reader* reader)
         return 1;
     }
 }
-
-int non_zero_num_state(token_t* token, int* current_char)
+//done
+int add_exponent_digits(token_t* token, reader* reader)
 {
-    token=token;
-    current_char=current_char;
-    return 1;
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    
+    int err_code=raw_token_addchar(token->rt,'e');
+    if(err_code) return err_code;
+
+    int c = rgetc(reader);
+    if(c=='+' || c=='-')
+    {
+        err_code=raw_token_addchar(token->rt,(char)c);
+        if(err_code) return err_code;    
+        c=rgetc(reader);
+    }
+    else if(c<'0' || c>'9')
+    {
+        rungetc(reader,c);
+        token->type=TT_INVALID;
+        return 1;
+    }
+    
+    while(c>='0' && c<='9')
+    {
+        err_code=raw_token_addchar(token->rt,(char)c);
+        if(err_code)return err_code;
+        c=rgetc(reader);
+    }
+
+    rungetc(reader,c);
+    token->type=TT_FLOAT;
+    return 0;
+}
+//done
+int add_floating_point_digits(token_t* token, reader* reader)
+{
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+
+    int err_code=raw_token_addchar(token->rt,'.');
+    if(err_code) return err_code;
+
+    int c = rgetc(reader);
+    //first char after '.' must be a digit
+    if(c<'0' || c>'9')
+    {
+        rungetc(reader,c);
+        token->type=TT_INVALID;
+        return 1;
+    }
+    
+    while(c>='0' && c<='9')
+    {
+        err_code=raw_token_addchar(token->rt,(char)c);
+        if(err_code) return err_code;
+        c=rgetc(reader);
+    }
+
+    if(c=='e' || c=='E')
+    {   
+        err_code=add_exponent_digits(token,reader);
+        return err_code;
+    }
+    else
+    {
+        rungetc(reader,c);
+        token->type=TT_FLOAT;
+        return 0;
+    }
+
+}
+//done
+int non_zero_num_state(token_t* token, reader* reader, int* current_char)
+{
+    if(!token || !reader || !token->rt || !token->rt->str || !current_char) return 99;
+    //add digit to raw token
+    int err_code=raw_token_addchar(token->rt,(char)(*current_char));
+    if(err_code) return err_code;
+
+    int c=rgetc(reader);
+    //add digits to the raw token
+    while(c>='0' && c<='9')
+    {
+        err_code=raw_token_addchar(token->rt,(char)c);
+        if(err_code) return err_code;
+        c=rgetc(reader);
+    }
+
+    if(c=='e' || c=='E')
+    {
+        err_code=add_exponent_digits(token,reader);
+        return err_code;
+    }
+    else if(c=='.')
+    {
+        err_code=add_floating_point_digits(token,reader);
+        return err_code;
+    }
+    else
+    {
+        rungetc(reader,c);
+        token->type=TT_UINT;
+        return 0;
+    }
 }
 
-int zero_num_state(token_t* token, int* current_char)
+int add_hex_uint(token_t* token, reader* reader)
 {
-    token=token;
-    current_char=current_char;
-    return 1;
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    int err_code=0;
+    int c = rgetc(reader);
+    //first char after 0x must be valid hex char
+    if((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))
+    {
+        err_code=raw_token_addchar(token->rt,c);
+        if(err_code) return err_code;
+    }
+    //invalid hex number 
+    else
+    {
+        rungetc(reader,c);
+        token->type=TT_INVALID;
+        return 1;
+    }
+    c=rgetc(reader);
+    while((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))
+    {
+        err_code=raw_token_addchar(token->rt,c);
+        if(err_code) return err_code;
+        c=rgetc(reader);
+    }
+    rungetc(reader,c);
+    token->type=TT_HEX_UINT;
+    return 0;
+}
+//done
+int zero_num_state(token_t* token, reader* reader)
+{
+    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+
+    int err_code=raw_token_addchar(token->rt,'0');
+    if(err_code) return err_code;
+
+    int c = rgetc(reader);
+    if(c=='.')
+    {
+        err_code=add_floating_point_digits(token,reader);
+        return err_code;
+    }
+    else if (c=='e' || c=='E')
+    {
+        err_code=add_exponent_digits(token,reader);
+        return err_code;
+    }
+    else if(c=='x')
+    {
+        err_code=raw_token_addchar(token->rt,c);
+        if(err_code) return err_code;
+        err_code=add_hex_uint(token,reader);
+        return err_code;
+    }
+    else
+    {
+        rungetc(reader,c);
+        token->type=TT_UINT;
+        return 0;
+    }
 }
 //done
 int and_state(token_t* token, reader* reader)
@@ -918,11 +1071,11 @@ int start_state(token_t* token, reader* reader, int current_char)
             break;
 
         case(CT_ZERO):
-            err_code=zero_num_state(token,&current_char);
+            err_code=zero_num_state(token,reader);
             break;
 
         case(CT_NON_ZERO_NUM):
-            err_code=non_zero_num_state(token,&current_char);
+            err_code=non_zero_num_state(token,reader, &current_char);
             break;
 
         case(CT_LETTER_I):
