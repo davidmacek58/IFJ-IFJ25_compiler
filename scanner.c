@@ -6,12 +6,12 @@
 #include "scanner.h"
 
 //done
-reader* reader_init()
+reader* reader_init(FILE* in)
 {
     reader* r = (reader*)malloc(sizeof(reader));
     if(!r) return NULL;
 
-    r->in=stdin;
+    r->in=in;
     r->has_next_char=0;
     r->next_char=0;
 
@@ -308,6 +308,12 @@ int single_line_comment_state(token_t* token, reader* reader)
     {
         c=rgetc(reader);
     }
+    c=rgetc(reader);
+    while(c=='\n')
+    {
+        c=rgetc(reader);
+    }
+    rungetc(reader,c);
     token->type=TT_EOL;
     int err_code= raw_token_addchar(token->rt,'\n');
     return err_code;
@@ -423,6 +429,7 @@ int hex_byte_to_int(char c)
         case 'F':
             return 15;
     }
+    return 99;
 }
 //done
 int add_hex_char(token_t* token, reader* reader)
@@ -440,7 +447,7 @@ int add_hex_char(token_t* token, reader* reader)
         //second hex digit validity check
         if((c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F'))
         {
-            ascii_val+=hex_to_int((char)c);
+            ascii_val+=hex_byte_to_int((char)c);
             err_code=raw_token_addchar(token->rt,(char)ascii_val);
             if(err_code) return err_code;
             return 0;
@@ -783,7 +790,7 @@ int letter_I_state(token_t* token, reader* reader)
 
     c=rgetc(reader);
     //skip all white spaces (' ', '\t')
-    while(c==' '|| c=='\t')
+    while(c==' '|| c=='\t' || c=='\n')
     {
         c=rgetc(reader);
     }
@@ -797,12 +804,12 @@ int letter_I_state(token_t* token, reader* reader)
     }
 
     //add '.' to the raw token string
-    err_code=raw_token_addchar(token->rt,'I');
+    err_code=raw_token_addchar(token->rt,'.');
     if(err_code) return err_code;
 
     c=rgetc(reader);
     //skip all white spaces (' ', '\t')
-    while(c==' '|| c=='\t') c=rgetc(reader);
+    while(c==' '|| c=='\t' || c=='\n') c=rgetc(reader);
 
     //if next character is a letter, token is Ifj function
     if((c>='a' && c<='z') || (c>='A' && c<='Z'))
@@ -981,6 +988,12 @@ int zero_num_state(token_t* token, reader* reader)
         err_code=add_hex_uint(token,reader);
         return err_code;
     }
+    else if(c>='0' && c<='9')
+    {
+        rungetc(reader,c);
+        token->type=TT_INVALID;
+        return 1;
+    }
     else
     {
         rungetc(reader,c);
@@ -1040,9 +1053,12 @@ int or_state(token_t* token, reader* reader)
 int skip_white_spaces(token_t* token, reader* reader, int * current_char)
 {
     if(!token || !reader || !token->rt || !token->rt->str || !current_char) return 99;
-    while(*current_char==' ' || *current_char=='\t')
+    if(*current_char!=' ' && *current_char!='\t' && *current_char!='\n') return 0;
+
+    while(*current_char==' ' || *current_char=='\t' || *current_char=='\n')
     {
-        current_char=rgetc(reader);
+        if(*current_char=='\n') token->type=TT_EOL;
+        *current_char=rgetc(reader);
     }
     rungetc(reader,*current_char);
     return 0;
@@ -1136,11 +1152,14 @@ int get_token(token_t* token, reader* reader)
     int current_char = rgetc(reader);
 
     //skip all white spaces and comments, return if char is EOF
-    while(current_char==' ' || current_char=='\t' || current_char=='/' || current_char==EOF)
+    while(current_char==' ' || current_char=='\t' || current_char=='/' || current_char==EOF || current_char== '\n')
     {
         //first char in token is end of file
         if(current_char== EOF)
         {
+            //return EOL before EOF
+            if(token->type==TT_EOL) return 0;
+
             token->type=TT_END_OF_FILE;
             return 0;
         }
@@ -1152,8 +1171,12 @@ int get_token(token_t* token, reader* reader)
         err_code=skip_comments(token,reader,&current_char);
         if(err_code) return err_code;
         if(token->type==TT_DIV) return 0;
-        if(token->type==TT_EOL) return 0;
         current_char=rgetc(reader);
+    }
+    if(token->type==TT_EOL)
+    {
+        rungetc(reader,current_char);
+        return 0;
     }
     
     err_code=start_state(token,reader,current_char);

@@ -7,7 +7,7 @@
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <string.h>
-#include "scanner.h"
+#include "scanner.c"
 
 FILE* string_as_file(char * str)
 {
@@ -167,58 +167,343 @@ void print_token_type(token_type tt)
 
 
 
-void basic_test()
-{   
+int basic_test()
+{   int total_errors=0;
     token_t token;
-    printf("BASIC TESTS: file='+-*/'\n");
+    printf("SPECIAL CHAR BASIC TESTS:\n");
+    printf("----------------------------------\n");
     char* source_program = "+"
                             "-"
                             "*"
-                            "/";
+                            "/"
+                            "<"
+                            ">"
+                            "<="
+                            ">="
+                            "==="
+                            "&&"
+                            "||"
+                            "()"
+                            "{}"
+                            ","
+                            "."
+                            "\n"
+                            "!=!"
+                            "       ";
 
     reader* reader=reader_init(string_as_file(source_program));
+
+    //plus
     int err_code = get_token(&token,reader);
-    printf("Err_code: %d, expected: 0\n",err_code);
-    print_token_type(token.type);
-    printf("expeceted: plus\n");
+    if(err_code ||token.type!=TT_PLUS)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: plus\n\n");
+        total_errors++;
+    }
+    else printf("+ test passed\n");
     raw_token_dispose(token.rt);
     token.type=TT_INVALID;
 
+    //minus
     err_code = get_token(&token,reader);
-    printf("Err_code: %d, expected: 0\n",err_code);
-    print_token_type(token.type);
-    printf("expeceted: minus\n");
+    if(err_code ||token.type!=TT_MINUS)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: minus\n\n");
+        total_errors++;
+    }
+    else(printf("- test passed\n"));
     raw_token_dispose(token.rt);
     token.type=TT_INVALID;
 
+    //mul
     err_code = get_token(&token,reader);
-    printf("Err_code: %d, expected: 0\n",err_code);
-    print_token_type(token.type);
-    printf("expeceted: mul\n");
+    if(err_code ||token.type!=TT_MUL)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: mul\n\n");
+        total_errors++;
+    }
+    else(printf("* test passed\n"));
     raw_token_dispose(token.rt);
     token.type=TT_INVALID;
 
+    //div
     err_code = get_token(&token,reader);
-    printf("Err_code: %d, expected: 0\n",err_code);
-    print_token_type(token.type);
-    printf("expeceted: div\n");
+    if(err_code ||token.type!=TT_DIV)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: div\n\n");
+        total_errors++;
+    }
+    else(printf("/ test passed\n"));
     raw_token_dispose(token.rt);
     token.type=TT_INVALID;
 
+    //lesser
     err_code = get_token(&token,reader);
-    printf("Err_code: %d, expected: 0\n",err_code);
-    print_token_type(token.type);
-    printf("expeceted: EOF\n");
+    if(err_code ||token.type!=TT_LESSER)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: lesser\n\n");
+        total_errors++;
+    }
+    else(printf("< test passed\n"));
     raw_token_dispose(token.rt);
     token.type=TT_INVALID;
 
+    //greater
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_GREATER)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: greater\n\n");
+        total_errors++;
+    }
+    else(printf("> test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
 
+    //lesser or equal
+    err_code = get_token(&token,reader);
+    if(err_code || token.type!=TT_LESSER_EQ)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: <=\n\n");
+        total_errors++;
+    }
+    else(printf("<= test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
 
+    //greater or equal
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_GREATER_EQ)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: >=\n\n");
+        total_errors++;
+    }
+    else(printf(">= test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
 
+    //is equal
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_EQUAL)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: ==\n\n");
+        total_errors++;
+    }
+    else(printf("== test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //assignment
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_ASSIGN)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: =\n\n");
+        total_errors++;
+    }
+    else(printf("= test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //AND
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_AND)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: &&\n\n");
+        total_errors++;
+    }
+    else(printf("&& test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+    
+    //OR
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_OR)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: ||\n\n");
+        total_errors++;
+    }
+    else(printf("|| test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //L PAR
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_LPAR)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: )\n\n");
+        total_errors++;
+    }
+    else(printf("( test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //R PAR
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_RPAR)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: (\n\n");
+        total_errors++;
+    }
+    else(printf(") test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //L curly br
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_L_CURLY_BR)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: {\n\n");
+        total_errors++;
+    }
+    else(printf("{ test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //R curly br
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_R_CURLY_BR)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: }\n\n");
+        total_errors++;
+    }
+    else(printf("} test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //coma
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_COMMA)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: COMMA\n\n");
+        total_errors++;
+    }
+    else(printf(", test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //DOT
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_DOT)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: DOT\n\n");
+        total_errors++;
+    }
+    else(printf(". test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //NEW LINE
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_EOL)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: EOL\n\n");
+        total_errors++;
+    }
+    else(printf("new line test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //not equal
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_NOT_EQUAL)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: not equal\n\n");
+        total_errors++;
+    }
+    else(printf("!= test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //NOT
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_NOT)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: NOT\n\n");
+        total_errors++;
+    }
+    else(printf("! test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+
+    //EOF
+    err_code = get_token(&token,reader);
+    if(err_code ||token.type!=TT_END_OF_FILE)
+    {
+        printf("Err_code: %d, expected: 0\n",err_code);
+        print_token_type(token.type);
+        printf("expeceted: EOF\n\n");
+        total_errors++;
+    }
+    else(printf("eof test passed\n"));
+    raw_token_dispose(token.rt);
+    token.type=TT_INVALID;
+    int max_passed=22;
+    printf("\nPASSED: %d/%d\n",max_passed-total_errors,max_passed);
+
+    printf("------------------------------------\n");
+
+    reader_dispose(reader);
+    return max_passed-total_errors;
+}
+
+int num_test()
+{
+    return 0;
+}
+
+int comment_test()
+{
+    return 0;
+}
+
+int string_test()
+{
+    return 0;
 }
 
 int main()
 {   
-    basic_test();
+    int bt_passed= basic_test();
     return 0;
 }
