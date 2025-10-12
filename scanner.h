@@ -80,3 +80,82 @@ typedef struct
 */
 //char_type get_char_type(char c);
 
+reader* reader_init(FILE* in);
+
+int rgetc(reader* r);
+
+int rungetc(reader* r,int c);
+
+void reader_dispose(reader* r);
+
+raw_token* raw_token_init();
+
+void raw_token_dispose(raw_token* rt);
+
+int raw_token_addchar(raw_token* rt, char c);
+
+int raw_token_remove_last(raw_token* rt);
+
+char_type get_char_type(char c);
+
+int not_state(token_t* token,reader* reader);
+
+int lesser_state(token_t* token, reader* reader);
+
+int greater_state(token_t* token, reader*reader);
+
+int is_equal_state(token_t* token);
+
+int assignment_state(token_t* token,reader* reader);
+
+int special_char_state(token_t* token, char current_char);
+
+int single_line_comment_state(token_t* token, reader* reader);
+
+int multi_line_comment_state(token_t* token, reader* reader);
+
+int slash_state(token_t* token, reader* reader);
+
+int hex_byte_to_int(char c);
+
+int add_hex_char(token_t* token, reader* reader);
+
+int add_escape_char(token_t* token, reader* reader);
+
+int single_line_string_state(token_t* token, reader* reader, int c);
+
+int rm_last_white_space_line(token_t* token);
+
+int rm_white_space_start(token_t* token, reader* reader);
+
+int multi_line_string_state(token_t* token, reader* reader);
+
+int double_q_state(token_t* token, reader* reader);
+
+int id_final_state(token_t* token, reader* reader);
+
+int underscore_state(token_t* token,reader* reader);
+
+int non_letter_I_state(token_t* token, reader* reader, char c);
+
+int letter_I_state(token_t* token, reader* reader);
+
+int add_exponent_digits(token_t* token, reader* reader);
+
+int add_floating_point_digits(token_t* token, reader* reader);
+
+int non_zero_num_state(token_t* token, reader* reader, int* current_char);
+
+int add_hex_uint(token_t* token, reader* reader);
+
+int zero_num_state(token_t* token, reader* reader);
+
+int and_state(token_t* token, reader* reader);
+
+int or_state(token_t* token, reader* reader);
+
+int skip_white_spaces(token_t* token, reader* reader, int * current_char);
+
+int skip_comments(token_t* token, reader* reader, int* current_char);
+
+int get_token(token_t* token, reader* reader);

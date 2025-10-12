@@ -24,3 +24,12 @@ run: ifj
 clean:
 	rm -f ifj
 	rm -f *.o
+
+scanner_tests: scanner_tests.o scanner.o symtable.o
+	gcc $(CFLAGS) -o scanner_tests scanner_tests.o scanner.o symtable.o
+
+scanner_tests.o: scanner_tests.c scanner.h symtable.c token.h
+	gcc $(CFLAGS) -c scanner_tests.c -o scanner_tests.o
+
+run_scanner_tests: scanner_tests
+	./scanner_tests
