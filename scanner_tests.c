@@ -174,6 +174,58 @@ int test(char* inputs[], char* results[], int types[],int max_passed)
         reader* reader=reader_init(string_as_file(inputs[i]));
 
         int err_code = get_token(&token,reader);
+    
+        if(err_code && types[i]== TT_INVALID)
+        {
+            
+            reader_dispose(reader);
+            continue;
+        }
+        else if(err_code ||token.type!=types[i] || strcmp(token.rt->str,results[i])!=0)
+        {
+            printf("%d. test case: %d\n",i+1,i+1);
+            if(types[i]==TT_INVALID) printf("Err_code: %d, expected: 1\n",err_code);
+            else printf("Err_code: %d, expected: 0\n",err_code);
+            printf("output type: ");
+            print_token_type(token.type);
+            printf("\n"); 
+            printf("expected type:  ");
+            print_token_type(types[i]);
+            printf("\n");
+            printf("expected string: %s\n",results[i]);
+            printf("NOT PASSED!!\n\n");
+            total_errors++;
+        }
+         
+        raw_token_dispose(token.rt);
+        //EOF
+        err_code==get_token(&token,reader);
+        if(err_code ||token.type!=TT_END_OF_FILE)
+        {
+            printf("%d. test error\n",i+1);
+            printf("Err_code: %d, expected: 0\n",err_code);
+            print_token_type(token.type);
+            printf("expected:  EOF\n\n");
+            
+        }
+        raw_token_dispose(token.rt);
+
+        reader_dispose(reader);
+    }
+    printf("PASSED TESTS: %d/%d\n",max_passed-total_errors,max_passed);
+    printf("------------------------------------------\n\n");
+    return max_passed-total_errors;
+}
+
+int test_test(char* inputs[], char* results[], int types[],int max_passed)
+{
+    int total_errors=0;
+    token_t token;
+    for(int i=0;i<max_passed;i++)
+    {
+        reader* reader=reader_init(string_as_file(inputs[i]));
+
+        int err_code = get_token(&token,reader);
         printf("%d. test case: %d\n",i+1,i+1);
         if(types[i]==TT_INVALID) printf("Err_code: %d, expected: 1\n",err_code);
         else printf("Err_code: %d, expected: 0\n",err_code);
@@ -192,6 +244,7 @@ int test(char* inputs[], char* results[], int types[],int max_passed)
         }
         else if(err_code ||token.type!=types[i] || strcmp(token.rt->str,results[i])!=0)
         {
+            printf("expected string: %s\n",results[i]);
             printf("NOT PASSED!!\n\n");
             total_errors++;
         }
@@ -223,7 +276,7 @@ int main()
     int sc_test_cases=21;
     char* sc_inputs[] ={"+","-","*","/","<",">","<=",">=","==","=","&&","||","(",")","{","}",",",".","\n","!=","!"} ;
     int sc_types[] = {TT_PLUS,TT_MINUS,TT_MUL,TT_DIV,TT_LESSER,TT_GREATER,TT_LESSER_EQ,TT_GREATER_EQ,TT_EQUAL,TT_ASSIGN,TT_AND,TT_OR,TT_LPAR,TT_RPAR,TT_L_CURLY_BR,TT_R_CURLY_BR,TT_COMMA,TT_DOT,TT_EOL,TT_NOT_EQUAL,TT_NOT}; 
-    //int sc_passed= test(sc_inputs,sc_inputs,sc_types,sc_test_cases);
+    int sc_passed= test(sc_inputs,sc_inputs,sc_types,sc_test_cases);
 
 
     printf("LOCAL AND GLOBAL ID test:\n");
@@ -231,7 +284,7 @@ int main()
     int id_test_cases=6;
     char* id_inputs[] ={"figmen11","__abc","AbCdEfG1_2","__AbCdEfG1_2","___","Ifjabc",};
     int id_types[] = {TT_LOCAL_ID,TT_GLOBAL_ID,TT_LOCAL_ID,TT_GLOBAL_ID,TT_GLOBAL_ID,TT_LOCAL_ID};
-    //int id_passed=test(id_inputs,id_inputs,id_types,id_test_cases);
+    int id_passed=test(id_inputs,id_inputs,id_types,id_test_cases);
 
 
     printf("IFJ function test:\n");
@@ -240,30 +293,102 @@ int main()
     char* ifj_inputs[] ={"Ifj.nevim","Ifj.Aa__123","Ifj   .   a","Ifj\t.\tidk","Ifj\n\t .  \t\nabc","Ifj.\nabc",};
     char* ifj_results[]={"Ifj.nevim","Ifj.Aa__123","Ifj.a","Ifj.idk","Ifj.abc","Ifj.abc",};
     int ifj_types[] = {TT_IFJ_FUNCTION,TT_IFJ_FUNCTION,TT_IFJ_FUNCTION,TT_IFJ_FUNCTION,TT_IFJ_FUNCTION,TT_IFJ_FUNCTION};
-    //int ifj_passed=test(ifj_inputs,ifj_results,ifj_types,ifj_test_cases);
+    int ifj_passed=test(ifj_inputs,ifj_results,ifj_types,ifj_test_cases);
 
     printf("SINGLE LINE STRING test:\n");
     printf("----------------------------------\n");
     int string_test_cases=20;
-    char* string_inputs[] ={"\"abc\"","\"\"","\"abc\\n\\t\\x41\"","\"\\x41\\x48\\x4F\\x4a\"","\"\"","\"\\\\\\\"\"","\"\\n\"",
-    "\"\\r\"","\"\\t\"","\"\\x00\"","\"A\\x44 B\"","\"A\\nB\"","\"\\x5a\\x5A\"","\"abc\\r\\nxyz\"",
-    "\"edge: \\t\\r\\n\\\"\\\\\"","\"\\xa\"","\"\\xZZ\"","\"\\q\"","\"abc\\ \"","\"idk"};
+    char* string_inputs[] ={"\"abc\"", //abc
+                            "\"\"",  // empty string
+                            "\"abc\\n\\t\\x41\"", //abc\n\tA
+                            "\"\\x41\\x48\\x4F\\x4a\"", //AHOJ
+                            "\"\"", //empty string
+                            "\"\\\\\\\"\"", //"\"
+                            "\"\\n\"", //new line
+                            "\"\\r\"", //\r
+                            "\"\\t\"", //\t
+                            "\"\\x00\"", //NULL
+                            "\"A\\x44 B\"", //AD B
+                            "\"A\\nB\"", //A\nB
+                            "\"\\x5a\\x5A\"", //ZZ
+                            "\"abc\\r\\nxyz\"", //abc\r\nxyz
+                            "\"edge: \\t\\r\\n\\\"\\\\\"", //edge: \t\r\n""\"
+                            "\"\\xa\"",  //invalid hex
+                            "\"\\xZZ\"", //invalid hex
+                            "\"\\q\"", //invalid escape
+                            "\"abc\\ \"", //invalid no escape char
+                            "\"idk"}; //invalid, no closing quote
     char* string_results[]={"abc","","abc\n\tA","AHOJ","","\\\"","\n","\r","\t","\x00","AD B","A\nB","ZZ","abc\r\nxyz","edge: \t\r\n\"\\","",""};
     int string_types[] = {TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,
         TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_INVALID,TT_INVALID,TT_INVALID,TT_INVALID,TT_INVALID};
-    //int string_passed=test(string_inputs,string_results,string_types,string_test_cases);
+    int string_passed=test(string_inputs,string_results,string_types,string_test_cases);
 
     printf("MULTI LINE STRING test:\n");
     printf("----------------------------------\n");
-    int mstring_test_cases=2;
-    char* mstring_inputs[] ={"\"\"\"mezera\\n\"\"\"",};
-    char* mstring_results[]={"abc","","abc\n\tA","AHOJ","mezera\\n","ahoj","c\nc","\"\"\"  \nahoj\n   \"\"\"","\"\"\"\t\t  \nc\nc\n   \"\"\""};
-    int mstring_types[] = {TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING};
-    //int mstring_passed=test(mstring_inputs,mstring_results,mstring_types,mstring_test_cases);
+    int mstring_test_cases=10;
+    char* mstring_inputs[] ={"\"\"\"pes\"\"\"",
+                             "\"\"\"p\ne\ns\"\"\"",
+                             "\"\"\"   \t\nab\n\"\"\"",
+                             "\"\"\"a\nb\n   \t\n\"\"\"",
+                             "\"\"\"\na\nb\n\"\"\"",
+                             "\"\"\"A \\n B\\x22\"\"\"",
+                             "\"\"\"cauvec \\\"cauvec\\\" \"\"\"",
+                             "\"\"\"   \n\t  \n\"\"\"",
+                             "\"\"\"A\nB\nC\"\"\"",
+                             "\"\"\"A\nB" //invalid
+                            };
+    char* mstring_results[]={"pes","p\ne\ns","ab","a\nb\n   \t","a\nb","A \\n B\\x22","cauvec \\\"cauvec\\\" ","\t  ","A\nB\nC",""};
+    int mstring_types[] = {TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_INVALID};
+    int mstring_passed=test(mstring_inputs,mstring_results,mstring_types,mstring_test_cases);
 
+    printf("UINT,HEX,FLOAT test:\n");
+    printf("----------------------------------\n");
 
+    int num_test_cases = 24;
 
+    char* num_inputs[] = {
+                        //valid INT
+                        "0",
+                        "7",
+                        "1234567890",
+                        //invalid int
+                        "00",
+                        "01",
+                        "0009",
+                        //valid hex
+                        "0x0",
+                        "0xFF",
+                        "0x7f",
+                        "0x00AF",
+                        //invalid hex
+                        "0x",
+                        "0xG",
+                        "0xZ",
+                        //valid float without exponent
+                        "0.0",
+                        "10.5",
+                        "3.14159",
+                        //invalid float
+                        ".5",
+                        "5.",
+                        //valid float with exponent
+                        "1e3",
+                        "1E+3",
+                        "1E-3",
+                        "10.0e0",
+                        "0.25e+0004",
+                        //invalid float exponent
+                        "1e",
+                        "1e+",
+                        "1e-"};
 
-    //printf("TOTAL PASSED: %d/%d\n",sc_passed+id_passed+ifj_passed,sc_test_cases+id_test_cases+ifj_test_cases);
+    char* num_results[] = {"0","7","1234567890","","","","0x0","0xFF","0x7f","0x00AF","","","","0.0","10.5","3.14159","","","1e3","1e+3","1e-3","10.0e0","0.25e+0004","","",""};
+    int num_types[] = {TT_UINT,TT_UINT,TT_UINT,TT_INVALID,TT_INVALID,TT_INVALID,TT_HEX_UINT,TT_HEX_UINT,TT_HEX_UINT,TT_HEX_UINT,TT_INVALID,TT_INVALID,TT_INVALID,
+                   TT_FLOAT,TT_FLOAT,TT_FLOAT,TT_INVALID,TT_INVALID,TT_FLOAT,TT_FLOAT, TT_FLOAT,TT_FLOAT,TT_FLOAT,TT_INVALID,TT_INVALID,TT_INVALID};
+    int num_passed=test(num_inputs,num_results,num_types,num_test_cases);
+    
+    int max_points = num_test_cases+string_test_cases+ifj_test_cases+id_test_cases+sc_test_cases;
+    int earned_points= num_passed+string_passed+ifj_passed+id_passed+sc_passed;
+    printf("TOTAL SCORE: %d/%d\n",earned_points,max_points);
     return 0;
 }
