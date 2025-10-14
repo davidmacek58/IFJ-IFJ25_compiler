@@ -1057,7 +1057,11 @@ int skip_white_spaces(token_t* token, reader* reader, int * current_char)
 
     while(*current_char==' ' || *current_char=='\t' || *current_char=='\n')
     {
-        if(*current_char=='\n') token->type=TT_EOL;
+        if(*current_char=='\n')
+        {
+            token->type=TT_EOL;
+            raw_token_addchar(token->rt,'\n');
+        }
         *current_char=rgetc(reader);
     }
     rungetc(reader,*current_char);

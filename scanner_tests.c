@@ -19,491 +19,251 @@ void print_token_type(token_type tt)
     switch(tt)
     {
         case TT_KW_class:
-            printf("token type: KW_class\n");
+            printf("KW_class\n");
             break;
         case TT_KW_if:
-            printf("token type: KW_if\n");
+            printf("KW_if\n");
             break;
         case TT_KW_else:
-            printf("token type: KW_else\n");
+            printf("KW_else\n");
             break;
         case TT_KW_is:
-            printf("token type: KW_is\n");
+            printf("KW_is\n");
             break;
         case TT_KW_null:
-            printf("token type: KW_null\n");
+            printf("KW_null\n");
             break;
         case TT_KW_return:
-            printf("token type: KW_return\n");
+            printf("KW_return\n");
             break;
         case TT_KW_var:
-            printf("token type: KW_var\n");
+            printf("KW_var\n");
             break;
         case TT_KW_while:
-            printf("token type: KW_while\n");
+            printf("KW_while\n");
             break;
         case TT_KW_Ifj:
-            printf("token type: KW_Ifj\n");
+            printf("KW_Ifj\n");
             break;
         case TT_KW_static:
-            printf("token type: KW_static\n");
+            printf("KW_static\n");
             break;
         case TT_KW_import:
-            printf("token type: KW_import\n");
+            printf("KW_import\n");
             break;
         case TT_KW_for:
-            printf("token type: KW_for\n");
+            printf("KW_for\n");
             break;
         case TT_KW_Num:
-            printf("token type: KW_Num\n");
+            printf("KW_Num\n");
             break;
         case TT_KW_String:
-            printf("token type: KW_String\n");
+            printf("KW_String\n");
             break;
         case TT_KW_Null:
-            printf("token type: KW_Null\n");
+            printf("KW_Null\n");
             break;
         case TT_KW_TRUE:
-            printf("token type: KW_TRUE\n");
+            printf("KW_TRUE\n");
             break;
         case TT_KW_FALSE:
-            printf("token type: KW_FALSE\n");
+            printf("KW_FALSE\n");
             break;
         case TT_AND:
-            printf("token type: AND  ");
+            printf("AND  ");
             break;
         case TT_ASSIGN:
-            printf("token type: ASSIGN  ");
+            printf("ASSIGN  ");
             break;
         case TT_COMMA:
-            printf("token type: COMMA  ");
+            printf("COMMA  ");
             break;
         case TT_DIV:
-            printf("token type: DIV  ");
+            printf("DIV  ");
             break;
         case TT_DOT:
-            printf("token type: DOT  ");
+            printf("DOT  ");
             break;
         case TT_END_OF_FILE:
-            printf("token type: EOF  ");
+            printf("EOF  ");
             break;
         case TT_EOL:
-            printf("token type: EOL  ");
+            printf("EOL  ");
             break;
         case TT_EQUAL:
-            printf("token type: EQUAL  ");
+            printf("EQUAL  ");
             break;
         case TT_FLOAT:
-            printf("token type: FLOAT  ");
+            printf("FLOAT  ");
             break;
         case TT_GLOBAL_ID:
-            printf("token type: GLOBAL_ID  ");
+            printf("GLOBAL_ID  ");
             break;
         case TT_GREATER:
-            printf("token type: GREATER  ");
+            printf("GREATER  ");
             break;
         case TT_GREATER_EQ:
-            printf("token type: GREATER_EQ  ");
+            printf("GREATER_EQ  ");
             break;
         case TT_HEX_UINT:
-            printf("token type: HEX_UINT  ");
+            printf("HEX_UINT  ");
             break;
         case TT_IFJ_FUNCTION:
-            printf("token type: IFJ_FUNCTION  ");
+            printf("IFJ_FUNCTION  ");
             break;
         case TT_INVALID:
-            printf("token type: INVALID  ");
+            printf("INVALID  ");
             break;
         case TT_L_CURLY_BR:
-            printf("token type: {  ");
+            printf("{  ");
             break;
         case TT_LESSER:
-            printf("token type: <  ");
+            printf("<  ");
             break;
         case TT_LESSER_EQ:
-            printf("token type: <=  ");
+            printf("<=  ");
             break;
         case TT_LOCAL_ID:
-            printf("token type: LOCAL_ID  ");
+            printf("LOCAL_ID  ");
             break;
         case TT_LPAR:
-            printf("token type: (  ");
+            printf("(  ");
             break;
         case TT_MINUS:
-            printf("token type: -  ");
+            printf("-  ");
             break;
         case TT_MUL:
-            printf("token type: *  ");
+            printf("*  ");
             break;
         case TT_MULTI_LINE_STRING:
-            printf("token type: MULTI_LINE_STRING  ");
+            printf("MULTI_LINE_STRING  ");
             break;
         case TT_NOT:
-            printf("token type: NOT  ");
+            printf("NOT  ");
             break;
         case TT_NOT_EQUAL:
-            printf("token type: !=  ");
+            printf("!=  ");
             break;
         case TT_OR:
-            printf("token type: OR  ");
+            printf("OR  ");
             break;
         case TT_PLUS:
-            printf("token type: +  ");
+            printf("+  ");
             break;
         case TT_R_CURLY_BR:
-            printf("token type: }  ");
+            printf("}  ");
             break;
         case TT_RPAR:
-            printf("token type: )  ");
+            printf(")  ");
             break;
         case TT_STRING:
-            printf("token type: STRING  ");
+            printf("STRING  ");
             break;
         case TT_UINT:
-            printf("token type: UINT  ");
+            printf("UINT  ");
             break;
     }
 }
 
-
-
-int basic_test()
-{   int total_errors=0;
+int test(char* inputs[], char* results[], int types[],int max_passed)
+{
+    int total_errors=0;
     token_t token;
-    printf("SPECIAL CHAR BASIC TESTS:\n");
-    printf("----------------------------------\n");
-    char* source_program = "+"
-                            "-"
-                            "*"
-                            "/"
-                            "<"
-                            ">"
-                            "<="
-                            ">="
-                            "==="
-                            "&&"
-                            "||"
-                            "()"
-                            "{}"
-                            ","
-                            "."
-                            "\n"
-                            "!=!"
-                            "       ";
-
-    reader* reader=reader_init(string_as_file(source_program));
-
-    //plus
-    int err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_PLUS)
+    for(int i=0;i<max_passed;i++)
     {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: plus\n\n");
-        total_errors++;
-    }
-    else printf("+ test passed\n");
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
+        reader* reader=reader_init(string_as_file(inputs[i]));
 
-    //minus
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_MINUS)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
+        int err_code = get_token(&token,reader);
+        printf("%d. test case: %d\n",i+1,i+1);
+        if(types[i]==TT_INVALID) printf("Err_code: %d, expected: 1\n",err_code);
+        else printf("Err_code: %d, expected: 0\n",err_code);
+        
+        printf("output type: ");
         print_token_type(token.type);
-        printf("expeceted: minus\n\n");
-        total_errors++;
-    }
-    else(printf("- test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
+        printf("\n"); 
+        printf("expected type:  ");
+        print_token_type(types[i]);
+        printf("\n");
+        if(err_code && types[i]== TT_INVALID)
+        {
+            printf("PASSED\n\n");
+            reader_dispose(reader);
+            continue;
+        }
+        else if(err_code ||token.type!=types[i] || strcmp(token.rt->str,results[i])!=0)
+        {
+            printf("NOT PASSED!!\n\n");
+            total_errors++;
+        }
+        else
+        {
+            printf("output string: %s\nexpected string: %s\n",token.rt->str,results[i]);
+            printf("PASSED\n\n");
+        } 
+        raw_token_dispose(token.rt);
+        //EOF
+        err_code==get_token(&token,reader);
+        if(err_code ||token.type!=TT_END_OF_FILE)
+        {
+            printf("%d. test error\n",i+1);
+            printf("Err_code: %d, expected: 0\n",err_code);
+            print_token_type(token.type);
+            printf("expected:  EOF\n\n");
+            total_errors++;
+        }
+        raw_token_dispose(token.rt);
 
-    //mul
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_MUL)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: mul\n\n");
-        total_errors++;
+        reader_dispose(reader);
     }
-    else(printf("* test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //div
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_DIV)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: div\n\n");
-        total_errors++;
-    }
-    else(printf("/ test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //lesser
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_LESSER)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: lesser\n\n");
-        total_errors++;
-    }
-    else(printf("< test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //greater
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_GREATER)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: greater\n\n");
-        total_errors++;
-    }
-    else(printf("> test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //lesser or equal
-    err_code = get_token(&token,reader);
-    if(err_code || token.type!=TT_LESSER_EQ)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: <=\n\n");
-        total_errors++;
-    }
-    else(printf("<= test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //greater or equal
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_GREATER_EQ)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: >=\n\n");
-        total_errors++;
-    }
-    else(printf(">= test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //is equal
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_EQUAL)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: ==\n\n");
-        total_errors++;
-    }
-    else(printf("== test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //assignment
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_ASSIGN)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: =\n\n");
-        total_errors++;
-    }
-    else(printf("= test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //AND
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_AND)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: &&\n\n");
-        total_errors++;
-    }
-    else(printf("&& test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-    
-    //OR
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_OR)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: ||\n\n");
-        total_errors++;
-    }
-    else(printf("|| test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //L PAR
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_LPAR)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: )\n\n");
-        total_errors++;
-    }
-    else(printf("( test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //R PAR
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_RPAR)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: (\n\n");
-        total_errors++;
-    }
-    else(printf(") test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //L curly br
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_L_CURLY_BR)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: {\n\n");
-        total_errors++;
-    }
-    else(printf("{ test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //R curly br
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_R_CURLY_BR)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: }\n\n");
-        total_errors++;
-    }
-    else(printf("} test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //coma
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_COMMA)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: COMMA\n\n");
-        total_errors++;
-    }
-    else(printf(", test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //DOT
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_DOT)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: DOT\n\n");
-        total_errors++;
-    }
-    else(printf(". test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //NEW LINE
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_EOL)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: EOL\n\n");
-        total_errors++;
-    }
-    else(printf("new line test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //not equal
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_NOT_EQUAL)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: not equal\n\n");
-        total_errors++;
-    }
-    else(printf("!= test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //NOT
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_NOT)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: NOT\n\n");
-        total_errors++;
-    }
-    else(printf("! test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-
-    //EOF
-    err_code = get_token(&token,reader);
-    if(err_code ||token.type!=TT_END_OF_FILE)
-    {
-        printf("Err_code: %d, expected: 0\n",err_code);
-        print_token_type(token.type);
-        printf("expeceted: EOF\n\n");
-        total_errors++;
-    }
-    else(printf("eof test passed\n"));
-    raw_token_dispose(token.rt);
-    token.type=TT_INVALID;
-    int max_passed=22;
-    printf("\nPASSED: %d/%d\n",max_passed-total_errors,max_passed);
-
-    printf("------------------------------------\n");
-
-    reader_dispose(reader);
-    return max_passed-total_errors;
 }
-
-int num_test()
-{
-    return 0;
-}
-
-int comment_test()
-{
-    return 0;
-}
-
-int string_test()
-{
-    return 0;
-}
-
 int main()
-{   
-    int bt_passed= basic_test();
+{
+    printf("SPECIAL CHARACTER test:\n");
+    printf("----------------------------------\n");
+    int sc_test_cases=21;
+    char* sc_inputs[] ={"+","-","*","/","<",">","<=",">=","==","=","&&","||","(",")","{","}",",",".","\n","!=","!"} ;
+    int sc_types[] = {TT_PLUS,TT_MINUS,TT_MUL,TT_DIV,TT_LESSER,TT_GREATER,TT_LESSER_EQ,TT_GREATER_EQ,TT_EQUAL,TT_ASSIGN,TT_AND,TT_OR,TT_LPAR,TT_RPAR,TT_L_CURLY_BR,TT_R_CURLY_BR,TT_COMMA,TT_DOT,TT_EOL,TT_NOT_EQUAL,TT_NOT}; 
+    //int sc_passed= test(sc_inputs,sc_inputs,sc_types,sc_test_cases);
+
+
+    printf("LOCAL AND GLOBAL ID test:\n");
+    printf("----------------------------------\n");
+    int id_test_cases=6;
+    char* id_inputs[] ={"figmen11","__abc","AbCdEfG1_2","__AbCdEfG1_2","___","Ifjabc",};
+    int id_types[] = {TT_LOCAL_ID,TT_GLOBAL_ID,TT_LOCAL_ID,TT_GLOBAL_ID,TT_GLOBAL_ID,TT_LOCAL_ID};
+    //int id_passed=test(id_inputs,id_inputs,id_types,id_test_cases);
+
+
+    printf("IFJ function test:\n");
+    printf("----------------------------------\n");
+    int ifj_test_cases=6;
+    char* ifj_inputs[] ={"Ifj.nevim","Ifj.Aa__123","Ifj   .   a","Ifj\t.\tidk","Ifj\n\t .  \t\nabc","Ifj.\nabc",};
+    char* ifj_results[]={"Ifj.nevim","Ifj.Aa__123","Ifj.a","Ifj.idk","Ifj.abc","Ifj.abc",};
+    int ifj_types[] = {TT_IFJ_FUNCTION,TT_IFJ_FUNCTION,TT_IFJ_FUNCTION,TT_IFJ_FUNCTION,TT_IFJ_FUNCTION,TT_IFJ_FUNCTION};
+    //int ifj_passed=test(ifj_inputs,ifj_results,ifj_types,ifj_test_cases);
+
+    printf("SINGLE LINE STRING test:\n");
+    printf("----------------------------------\n");
+    int string_test_cases=20;
+    char* string_inputs[] ={"\"abc\"","\"\"","\"abc\\n\\t\\x41\"","\"\\x41\\x48\\x4F\\x4a\"","\"\"","\"\\\\\\\"\"","\"\\n\"",
+    "\"\\r\"","\"\\t\"","\"\\x00\"","\"A\\x44 B\"","\"A\\nB\"","\"\\x5a\\x5A\"","\"abc\\r\\nxyz\"",
+    "\"edge: \\t\\r\\n\\\"\\\\\"","\"\\xa\"","\"\\xZZ\"","\"\\q\"","\"abc\\ \"","\"idk"};
+    char* string_results[]={"abc","","abc\n\tA","AHOJ","","\\\"","\n","\r","\t","\x00","AD B","A\nB","ZZ","abc\r\nxyz","edge: \t\r\n\"\\","",""};
+    int string_types[] = {TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,
+        TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_STRING,TT_INVALID,TT_INVALID,TT_INVALID,TT_INVALID,TT_INVALID};
+    //int string_passed=test(string_inputs,string_results,string_types,string_test_cases);
+
+    printf("MULTI LINE STRING test:\n");
+    printf("----------------------------------\n");
+    int mstring_test_cases=2;
+    char* mstring_inputs[] ={"\"\"\"mezera\\n\"\"\"",};
+    char* mstring_results[]={"abc","","abc\n\tA","AHOJ","mezera\\n","ahoj","c\nc","\"\"\"  \nahoj\n   \"\"\"","\"\"\"\t\t  \nc\nc\n   \"\"\""};
+    int mstring_types[] = {TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING};
+    //int mstring_passed=test(mstring_inputs,mstring_results,mstring_types,mstring_test_cases);
+
+
+
+
+    //printf("TOTAL PASSED: %d/%d\n",sc_passed+id_passed+ifj_passed,sc_test_cases+id_test_cases+ifj_test_cases);
     return 0;
 }

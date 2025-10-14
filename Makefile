@@ -22,6 +22,7 @@ symtable.o: symtable.c token.h
 run: ifj
 	./ifj
 clean:
+	rm -f scanner_tests
 	rm -f ifj
 	rm -f *.o
 
