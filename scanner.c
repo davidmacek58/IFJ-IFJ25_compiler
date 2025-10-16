@@ -31,9 +31,17 @@ int rgetc(reader* r)
 int rungetc(reader* r,int c)
 {
     if(!r) return 99;
-
-    r->has_next_char=1;
-    r->next_char=c;
+    if(r->has_next_char==1)
+    {
+        ungetc(r->next_char,r->in);
+        r->next_char=c;
+    }
+    else
+    {
+        r->has_next_char=1;
+        r->next_char=c;
+    }
+    
     return 0;
 }
 
@@ -770,7 +778,7 @@ int letter_I_state(token_t* token, reader* reader)
         return err_code;
     }
 
-    //add 'I' to the raw token string
+    //add 'f' to the raw token string
     err_code=raw_token_addchar(token->rt,'f');
     if(err_code) return err_code;
 
@@ -784,48 +792,24 @@ int letter_I_state(token_t* token, reader* reader)
         return err_code;
     }
 
-    //add 'I' to the raw token string
+    //add 'j' to the raw token string
     err_code=raw_token_addchar(token->rt,'j');
     if(err_code) return err_code;
 
     c=rgetc(reader);
-    //skip all white spaces (' ', '\t')
-    while(c==' '|| c=='\t' || c=='\n')
+    
+    if(!((c>='a' && c<='z' )|| (c>='A' && c<='Z') || (c>='0' && c<='9') || (c=='_')))
     {
-        c=rgetc(reader);
+        rungetc(reader,c);
+        token->type=TT_KW_Ifj;
+        return 0;
     }
-    //if next char is not '.', token is local id
-    if(c!='.')
+    else
     {
         rungetc(reader,c);
         token->type=TT_LOCAL_ID;
         err_code=id_final_state(token,reader);
         return err_code;
-    }
-
-    //add '.' to the raw token string
-    err_code=raw_token_addchar(token->rt,'.');
-    if(err_code) return err_code;
-
-    c=rgetc(reader);
-    //skip all white spaces (' ', '\t')
-    while(c==' '|| c=='\t' || c=='\n') c=rgetc(reader);
-
-    //if next character is a letter, token is Ifj function
-    if((c>='a' && c<='z') || (c>='A' && c<='Z'))
-    {
-        err_code=raw_token_addchar(token->rt,c);
-        if(err_code) return err_code;
-        token->type=TT_IFJ_FUNCTION;
-        err_code=id_final_state(token,reader);
-        return err_code;
-    }
-    //token is invalid call of Ifj function
-    else
-    {
-        rungetc(reader,c);
-        token->type=TT_INVALID;
-        return 1;
     }
 }
 
