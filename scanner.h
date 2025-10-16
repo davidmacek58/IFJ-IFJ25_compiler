@@ -154,7 +154,7 @@ int and_state(token_t* token, reader* reader);
 
 int or_state(token_t* token, reader* reader);
 
-int skip_white_spaces(token_t* token, reader* reader, int * current_char);
+int skip_white_spaces(token_t* token, reader* reader, int  current_char);
 
 int skip_comments(token_t* token, reader* reader, int* current_char);
 

@@ -7,7 +7,9 @@
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <string.h>
+#include <stdbool.h>
 #include "scanner.c"
+
 
 FILE* string_as_file(char * str)
 {
@@ -171,6 +173,10 @@ int test(char* inputs[], char* results[], int types[],int max_passed)
     token_t token;
     for(int i=0;i<max_passed;i++)
     {
+        if(i==11)
+        {
+            int x=1;
+        }
         reader* reader=reader_init(string_as_file(inputs[i]));
 
         int err_code = get_token(&token,reader);
@@ -193,6 +199,8 @@ int test(char* inputs[], char* results[], int types[],int max_passed)
             print_token_type(types[i]);
             printf("\n");
             printf("expected string: %s\n",results[i]);
+            if(!token.rt || !token.rt->str)printf("output string: \\0 \n");
+            else printf("output string: %s\n",token.rt->str);
             printf("NOT PASSED!!\n\n");
             total_errors++;
         }
@@ -212,9 +220,49 @@ int test(char* inputs[], char* results[], int types[],int max_passed)
 
         reader_dispose(reader);
     }
-    printf("PASSED TESTS: %d/%d\n",max_passed-total_errors,max_passed);
-    printf("------------------------------------------\n\n");
+    printf("PASSED : %d/%d\n",max_passed-total_errors,max_passed);
+    printf("----------------------------------\n\n");
     return max_passed-total_errors;
+}
+
+int complex_test(char* input,char* results[],int types[])
+{
+    int total_errors=0;
+    token_t token;
+    reader* reader=reader_init(string_as_file(input));
+    bool should_end = false;
+    int i =0;
+    while(!should_end)
+    {
+        int err_code=get_token(&token,reader);
+        //printf("expected string: %s\n",results[i]);
+        //printf("output string: %s\n",token.rt->str);
+
+        if(err_code ||token.type!=types[i] || strcmp(token.rt->str,results[i])!=0)
+        {
+            printf("%d. test case: %d\n",i+1,i+1);
+            if(types[i]==TT_INVALID) printf("Err_code: %d, expected: 1\n",err_code);
+            else printf("Err_code: %d, expected: 0\n",err_code);
+            printf("output type: ");
+            print_token_type(token.type);
+            printf("\n"); 
+            printf("expected type:  ");
+            print_token_type(types[i]);
+            printf("\n");
+            printf("expected string: %s\n",results[i]);
+            if(!token.rt || !token.rt->str)printf("output string: \\0 \n");
+            else printf("output string: %s\n",token.rt->str);
+            printf("NOT PASSED!!\n\n");
+            total_errors++;
+            return 0;
+        }
+        if(token.type==TT_END_OF_FILE) should_end=true;
+        raw_token_dispose(token.rt);
+        i++;
+    }
+
+    printf("SUCESS\n");
+    return 0;
 }
 
 int test_test(char* inputs[], char* results[], int types[],int max_passed)
@@ -369,7 +417,7 @@ int main()
                         "10.5",
                         "3.14159",
                         //invalid float
-                        ".5",
+                        "00.5",
                         "5.",
                         //valid float with exponent
                         "1e3",
@@ -387,8 +435,81 @@ int main()
                    TT_FLOAT,TT_FLOAT,TT_FLOAT,TT_INVALID,TT_INVALID,TT_FLOAT,TT_FLOAT, TT_FLOAT,TT_FLOAT,TT_FLOAT,TT_INVALID,TT_INVALID,TT_INVALID};
     int num_passed=test(num_inputs,num_results,num_types,num_test_cases);
     
-    int max_points = num_test_cases+string_test_cases+ifj_test_cases+id_test_cases+sc_test_cases;
-    int earned_points= num_passed+string_passed+ifj_passed+id_passed+sc_passed;
+
+    printf("COMMENTS test:\n");
+    printf("----------------------------------\n");
+
+    int comm_test_cases = 12;
+
+    char* comm_inputs[] = {
+                            //1-single line comment + EOL
+                            "// comment\n",
+                            //2-single line comment + EOF
+                            "// something",
+                            //3-single line commet + white spaces
+                            "// comment\n\t\n",
+                            //4-multi line comment
+                            "/* figmen */",
+                            //5-nested multi line comment
+                            "/* a /* b */ c */",
+                            //6-invalid nested comment
+                            "/* a /* asd /* adonmir */ end */x",
+                            //7-multi line comment + eof
+                            "/* something */",
+                            //8-invalid - not closed multi line comment
+                            "/* invalid",
+                            //9-invalid nested comment without closing /*
+                            "/* a /* b */",
+                            //10-new line in multi line comment
+                            "/*\n*/",
+                            //11-comments and new lines
+                            "//cmt\n/*x*/\n\n\t\n",
+                            //12-two multi line comments + new line
+                            "/*x*//*y*/\n"};  
+
+    char* comm_results[] = {"\n","\n","\n","\n","\n","","\n","","\n","\n","\n","\n"};
+
+    int comm_types[] = {TT_EOL,TT_EOL,TT_EOL,TT_EOL,TT_EOL,TT_INVALID,TT_EOL,TT_INVALID,
+                    TT_INVALID,TT_EOL,TT_EOL,TT_EOL};
+    int comm_passed=test(comm_inputs,comm_results,comm_types,comm_test_cases);
+    
+
+    int max_points = num_test_cases+string_test_cases+ifj_test_cases+id_test_cases+sc_test_cases+comm_test_cases;
+    int earned_points= num_passed+string_passed+ifj_passed+id_passed+sc_passed+comm_passed;
     printf("TOTAL SCORE: %d/%d\n",earned_points,max_points);
-    return 0;
+
+
+    printf("COMPLEX IFJ25 PROGRAM test:\n");
+    printf("----------------------------------\n");
+
+    char *program1 = "figmen11 = 0xAF + 3// comment\n"
+                          "__abc = \"A\\nB\"\n"
+                          "// koment\n"
+                          "a = \"\"\"d\nivnej s\\tr\"ing\n\"\"\"\n"
+                          "b = 10.5e-2\n"
+                          "/* asd /* das */ apdo */ c\n"
+                          "d// trailing\n"
+                          "0x1Z\n"
+                          "\"text\\\\x41\"\n"
+                          "// EOF comment";
+    char *prg_results1[] =  {"figmen11","=","0xAF","+","3","\n", //1-6
+                        "__abc","=","A\nB","\n",  //7-10
+                        "a","=","d\nivnej s\\tr\"ing","\n", //11-14
+                        "b","=","10.5e-2","\n",  //15-18
+                        "c","\n", //19-20
+                        "d","\n",
+                        "0x1","Z","\n",
+                        "text\\x41","\n",""};
+
+    int prg_types1[] = {TT_LOCAL_ID,TT_ASSIGN,TT_HEX_UINT,TT_PLUS,TT_UINT,TT_EOL,
+                   TT_GLOBAL_ID,TT_ASSIGN,TT_STRING,TT_EOL,
+                   TT_LOCAL_ID,TT_ASSIGN,TT_MULTI_LINE_STRING,TT_EOL,
+                   TT_LOCAL_ID,TT_ASSIGN,TT_FLOAT,TT_EOL,
+                   TT_LOCAL_ID,TT_EOL,
+                   TT_LOCAL_ID,TT_EOL,
+                   TT_HEX_UINT,TT_LOCAL_ID,TT_EOL,
+                   TT_STRING,TT_EOL,TT_END_OF_FILE};
+
+    int cmp_test = complex_test(program1,prg_results1,prg_types1);
+   return 0;
 }
