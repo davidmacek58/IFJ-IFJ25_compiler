@@ -4,6 +4,9 @@
 *Autori: xmacekd00 (David Macek),
 */
 
+#ifndef TOKEN_H
+#define TOKEN_H
+
 typedef enum{
     TT_LOCAL_ID, 
     TT_KW_class, 
@@ -65,3 +68,5 @@ typedef struct{
     token_type type;
     raw_token* rt;
 }token_t;
+
+#endif // TOKEN_H

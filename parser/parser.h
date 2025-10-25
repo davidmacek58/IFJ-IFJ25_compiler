@@ -1,0 +1,51 @@
+
+/*
+*Projekt: Prekladac jazyka IFJ25
+*Soubor: parser.h
+*Autori: xschorj00 (Jan Schoř),
+*/
+
+#ifndef PARSER_H
+#define PARSER_H
+
+#include "scanner.h"
+#include "ast.h"
+
+typedef struct parser {
+    token_t prev_token;
+    token_t curr_token;
+    reader* reader;
+    int error_flag;
+} parser;
+
+/**
+ * @brief Initializes new parser.
+ * 
+ * Allocates memory for the struct and sets general values.
+ * 
+ * @param r Pointer to the initialized reader.
+ * @return Pointer to the initialized parser.
+ */
+parser* parser_init(reader* r);
+
+
+/**
+ * @brief Disposes lastly stored tokens
+ * 
+ * @param p Pointer to the parser.
+ */
+void parser_dispose(parser* p);
+
+
+/**
+ * @brief Creates the AST structure.
+ * 
+ * Reads all the tokens from scanner until EOF.
+ * Parses them and creates nodes for the tree.
+ * 
+ * @param p Pointer to the initialized parser.
+ * @return Pointer to the root of AST.
+ */
+ast_node* parse(parser* p);
+
+#endif // PARSER_H

@@ -1,8 +1,11 @@
 /*
 *Projekt: Prekladac jazyka IFJ25
-*Soubor: scanner.c
+*Soubor: scanner.h
 *Autori: xmacekd00 (David Macek),
 */
+
+#ifndef SCANNER_H
+#define SCANNER_H
 
 #include "token.h"
 #include <stdio.h>
@@ -159,3 +162,5 @@ int skip_white_spaces(token_t* token, reader* reader, int  current_char);
 int skip_comments(token_t* token, reader* reader, int* current_char);
 
 int get_token(token_t* token, reader* reader);
+
+#endif // SCANNER_H

@@ -1,36 +1,121 @@
 
+# variables
 .DEFAULT_GOAL := ifj
+.PHONY: run clean
 
-.PHONY: run clean 
-
+# compiler and flags
+CC = gcc
 CFLAGS = -std=c99 -Wall -Wextra
+# CFLAGS += -I
+CFLAGS += -Iparser
+CFLAGS += -Iscanner
+CFLAGS += -Isymtable
+
+# boild dir (for .o files)
+BUILD_DIR = build
+
+TARGET = ifj
+
+# .o files
+OBJS = $(BUILD_DIR)/main.o
+OBJS += $(BUILD_DIR)/scanner.o
+OBJS += $(BUILD_DIR)/parser.o
+OBJS += $(BUILD_DIR)/ast.o
+OBJS += $(BUILD_DIR)/symtable.o
+
+$(TARGET): $(OBJS)
+	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
 
 
+# run rule
+run: $(TARGET)
+	./$(TARGET)
 
-ifj: main.o scanner.o symtable.o
-	gcc $(CFLAGS) -o ifj main.o scanner.o symtable.o
+# make build directorz if does not exist
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
 
-main.o: main.c scanner.h token.h
-	gcc $(CFLAGS) -c main.c -o main.o
 
-scanner.o: scanner.c scanner.h token.h
-	gcc $(CFLAGS) -c scanner.c -o scanner.o
+# build all the .o files
+$(BUILD_DIR)/main.o: main.c parser/parser.h parser/ast.h scanner/scanner.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-symtable.o: symtable.c token.h
-	gcc $(CFLAGS) -c symtable.c -o symtable.o
+$(BUILD_DIR)/scanner.o: scanner/scanner.c scanner/scanner.h scanner/token.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-run: ifj
-	./ifj
+$(BUILD_DIR)/symtable.o: symtable/symtable.c scanner/token.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/parser.o: parser/parser.c parser/parser.h parser/ast.h scanner/scanner.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/ast.o: parser/ast.c parser/ast.h scanner/scanner.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+
+# tests
+# zkusil jsem přepsat i ty testy, co jsi tam Davide měl, ale nemám to jak otestovat
+TEST_TARGET = scanner_tests
+TEST_OBJS = $(BUILD_DIR)/scanner_tests.o $(BUILD_DIR)/scanner.o $(BUILD_DIR)/symtable.o
+
+$(TEST_TARGET): $(TEST_OBJS)
+	$(CC) $(CFLAGS) -o $(TEST_TARGET) $(TEST_OBJS)
+
+$(BUILD_DIR)/scanner_tests.o: scanner/scanner_tests.c scanner/scanner.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+run_scanner_tests: $(TEST_TARGET)
+	./$(TEST_TARGET)
+
+
+# clean
 clean:
-	rm -f scanner_tests
-	rm -f ifj
-	rm -f *.o
+	rm -f $(TARGET) $(TEST_TARGET)
+	rm -rf $(BUILD_DIR)
 
-scanner_tests: scanner_tests.o scanner.o symtable.o
-	gcc $(CFLAGS) -o scanner_tests scanner_tests.o scanner.o symtable.o
 
-scanner_tests.o: scanner_tests.c scanner.h symtable.c token.h
-	gcc $(CFLAGS) -c scanner_tests.c -o scanner_tests.o
+# pro nefanoušky makefile je zde tutorial jak přidat další položku
+# mezi .o files je potřeba přidat daný .o soubor stejným způsobem, jako tam jsou ty předchozí
+# mezi .o build je potřeba přidat i build pro daný .o (opět stejně), je tam potřeba vložit všechny závislosti
+# !! pokud byla založená nová složka, je potřeba ji přidat nahorů k CFLAGS jako -Islozka
 
-run_scanner_tests: scanner_tests
+
+# old \
+.DEFAULT_GOAL := ifj \
+\
+.PHONY: run clean \
+\
+CFLAGS = -std=c99 -Wall -Wextra \
+ifj: main.o scanner.o symtable.o parser.o ast.o \
+	gcc $(CFLAGS) -o ifj main.o scanner.o symtable.o parser.o ast.o \
+\
+main.o: main.c scanner.h token.h parser.h ast.h \
+	gcc $(CFLAGS) -c main.c -o main.o \
+\
+scanner.o: scanner.c scanner.h token.h \
+	gcc $(CFLAGS) -c scanner.c -o scanner.o \
+\
+symtable.o: symtable.c token.h \
+	gcc $(CFLAGS) -c symtable.c -o symtable.o \
+\
+parser.o: parser.c parser.h ast.h scanner.h token.h \
+	gcc $(CFLAGS) -c parser.c -o parser.o \
+\
+ast.o: ast.c ast.h scanner.h token.h \
+	gcc $(CFLAGS) -c ast.c -o ast.o \
+\
+run: ifj \
+	./ifj \
+clean: \
+	rm -f scanner_tests \
+	rm -f ifj \
+	rm -f *.o \
+\
+scanner_tests: scanner_tests.o scanner.o symtable.o \
+	gcc $(CFLAGS) -o scanner_tests scanner_tests.o scanner.o symtable.o \
+\
+scanner_tests.o: scanner_tests.c scanner.h symtable.c token.h \
+	gcc $(CFLAGS) -c scanner_tests.c -o scanner_tests.o \
+\
+run_scanner_tests: scanner_tests \
 	./scanner_tests

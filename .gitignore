@@ -1,0 +1,6 @@
+*.exe
+/build/*
+
+/.vscode/*
+# line for not ignoring specific file
+# !/.vscode/______
