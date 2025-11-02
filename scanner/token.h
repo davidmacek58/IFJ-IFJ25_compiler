@@ -69,4 +69,9 @@ typedef struct{
     raw_token* rt;
 }token_t;
 
+typedef struct{
+    char *str;
+    token_type type;
+}kw;
+
 #endif // TOKEN_H

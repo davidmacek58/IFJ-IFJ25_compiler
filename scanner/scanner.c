@@ -4,6 +4,7 @@
 *Autori: xmacekd00 (David Macek),
 */
 #include "scanner.h"
+#include <string.h>
 
 //done
 reader* reader_init(FILE* in)
@@ -702,8 +703,8 @@ int id_final_state(token_t* token, reader* reader)
         c=rgetc(reader);
     }
     rungetc(reader,c);
-    key_word_check();
-    return 0;
+    err_code=kw_check(token);
+    return err_code;
 }
 
 int underscore_state(token_t* token,reader* reader)
@@ -1060,6 +1061,28 @@ int skip_comments(token_t* token, reader* reader, int* current_char)
         if(err_code) return err_code;
         else return 20;
     } 
+    return 0;
+}
+
+int kw_check(token_t *token)
+{
+    kw kw_table[]={{"class",TT_KW_class},{"if",TT_KW_if},{"else",TT_KW_else},{"is",TT_KW_is},{"null",TT_KW_null},
+                    {"return",TT_KW_return},{"var",TT_KW_var},{"while",TT_KW_while},{"Ifj",TT_KW_Ifj},{"static",TT_KW_static},{"import",TT_KW_import},
+                    {"for",TT_KW_for},{"Num",TT_KW_Num},{"String",TT_KW_String},{"Null",TT_KW_Null},{"true",TT_KW_TRUE},{"false",TT_KW_FALSE}};
+    int kw_table_len = 17;
+
+    if(token->type!=TT_LOCAL_ID) return 0;
+
+    for(int i =0;i<kw_table_len;i++)
+    {
+        char* kw = kw_table[i].str;
+
+        if(strcmp(kw,token->rt->str)==0)
+        {
+            token->type = kw_table[i].type;
+            return 0;
+        }
+    }
     return 0;
 }
 

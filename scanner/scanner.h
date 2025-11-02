@@ -161,6 +161,8 @@ int skip_white_spaces(token_t* token, reader* reader, int  current_char);
 
 int skip_comments(token_t* token, reader* reader, int* current_char);
 
+int kw_check(token_t *token);
+
 int get_token(token_t* token, reader* reader);
 
 #endif // SCANNER_H
