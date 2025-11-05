@@ -46,6 +46,6 @@ void parser_dispose(parser* p);
  * @param p Pointer to the initialized parser.
  * @return Pointer to the root of AST.
  */
-ast_node* parse(parser* p);
+ast_statement_node* parse(parser* p);
 
 #endif // PARSER_H
