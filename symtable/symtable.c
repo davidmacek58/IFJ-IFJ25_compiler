@@ -16,14 +16,15 @@ bool bvs_search(t_node *tree, char *key, ST_data **data)
 {
     if(!tree) return false;
     //keys are equal
-    if(strcmp(tree->key,key)==0)
+    int cmp =strcmp(key,tree->key); 
+    if(cmp ==0)
     {
         //load data
-        *data = &tree->data;
+        *data = tree->data;
         return true;
     }
     //searched key is lesser then tree key, search in left subtree
-    else if(strcmp(key,tree->key)<0) return bvs_search(tree->left,key,data);
+    else if(cmp<0) return bvs_search(tree->left,key,data);
     //searched key is greater then tree key, search in right subtree
     else return bvs_search(tree->right,key,data);
     return false;
@@ -100,6 +101,7 @@ t_node* left_rotate(t_node *y)
 
 void bvs_balance(t_node **tree)
 {
+    if(!tree || !(*tree)) return;
     //height of left and right subtree
     int hl=height((*tree)->left);
     int hr=height((*tree)->right);
@@ -113,13 +115,13 @@ void bvs_balance(t_node **tree)
         int left_hr = height((*tree)->left->right);
         int l_r_case = left_hl-left_hr;
         //LL- critical node is heavy on the left side and the left son is also heavy on the left side
-        if(l_r_case<0)
+        if(l_r_case>=0)
         {
             *tree=right_rotate(*tree);
             return;
         }
         //LR- critical node is heavy on the left side and the left son is heavy on the right side
-        else if(l_r_case>0)
+        else
         {
             (*tree)->left=left_rotate((*tree)->left);
             *tree=right_rotate(*tree);
@@ -133,16 +135,16 @@ void bvs_balance(t_node **tree)
         int right_hl = height((*tree)->right->left);
         int right_hr = height((*tree)->right->right);
         int l_r_case = right_hl-right_hr;
-        //RL- critical node is heavy on the right side and the right son is heavy on the left side
-        if(l_r_case<0)
+        //RR- critical node is heavy on the right side and the right son is heavy on the right side
+        if(l_r_case<=0)
         {
-            (*tree)->right=right_rotate((*tree)->right);
             *tree=left_rotate(*tree);
             return;
         }
-        //RR- critical node is heavy on the right side and the right son is heavy on the right side
-        else if(l_r_case>0)
+        //RL- critical node is heavy on the right side and the right son is heavy on the left side
+        else
         {
+            (*tree)->right=right_rotate((*tree)->right);
             *tree=left_rotate(*tree);
             return;
         }
@@ -201,7 +203,7 @@ void replace_by_rightmost(t_node *target, t_node **tree)
 
         t_node * only_child=(*tree);
         (*tree)=only_child->left;
-        free((*tree));
+        free(only_child);
         return;
     }
     //search for the rightmost in right subtree
@@ -266,7 +268,7 @@ void bvs_delete(t_node **tree, char *key)
 
 void bvs_dispose(t_node **tree)
 {
-    if(tree !=NULL || (*tree)!=NULL)
+    if(tree !=NULL && (*tree)!=NULL)
     {
         bvs_dispose(&(*tree)->left);
         bvs_dispose(&(*tree)->right);
@@ -275,4 +277,34 @@ void bvs_dispose(t_node **tree)
         free((*tree));
         *tree=NULL;
     }
+}
+//---------------symtable interface functions----------
+void symtable_init(symtable_t *t)
+{
+    bvs_init(t);
+}
+
+void symtable_dispose(symtable_t *t)
+{
+    if(!t) return;
+    bvs_dispose(t);
+    *t=NULL;
+}
+
+ST_data *symtable_search(symtable_t t, char *name)
+{
+    ST_data *data=NULL;
+    bool found = bvs_search(t,name,data);
+    if(found) return data;
+    else return NULL;
+}
+
+bool symtable_insert(symtable_t *t, char *name, ST_data data)
+{
+    return bvs_insert(t,name,data);
+}
+
+void symtable_delete(symtable_t *t, char* name)
+{
+    bvs_delete(t,name);
 }

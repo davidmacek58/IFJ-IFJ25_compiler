@@ -49,6 +49,8 @@ typedef struct tnode
     int height;
 }t_node;
 
+typedef t_node* symtable_t;
+
 /*
 *@brief function sets the value of pointer to NULL
 *@param **tree pointer to the root pointer
@@ -136,3 +138,41 @@ bool bvs_search(t_node *tree, char *key, ST_data **data);
 *@param **tree pointer to the root pointer
 */
 void bvs_dispose(t_node **tree);
+
+//------------------------symtable interface funtions-------
+
+/*
+*@brief function sets the value of pointer to NULL
+*@param **tree pointer to the root pointer
+*/
+void symtable_init(symtable_t *t);
+
+/*
+*@brief delete all nodes and free all allocated items
+*@param **tree pointer to the root pointer
+*/
+void symtable_dispose(symtable_t *t);
+
+/*
+*@brief function searches for the node with given key
+*@param *t root pointer of the tree
+*@param *name searched key
+*@return true if node exists, else false 
+*/
+ST_data *symtable_search(symtable_t t, char *name);
+
+/*
+*@brief function searches for the node with given key
+*@param *t root pointer of the tree
+*@param *name searched name
+*@param **data pointer to the data content of searched node 
+*@return true if node exists, else false 
+*/
+bool symtable_insert(symtable_t *t, char *name, ST_data data);
+
+/*
+*@brief delete node with given key
+*@param **t rooptr
+*@param *name node with this name will be deleted if exists
+*/
+void symtable_delete(symtable_t *t, char* name);
