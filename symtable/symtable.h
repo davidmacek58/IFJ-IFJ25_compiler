@@ -5,6 +5,7 @@
 */
 
 #include <stdbool.h>
+#include <stdlib.h>
 
 typedef enum{
     ST_LOCAL_VAR,
@@ -42,9 +43,10 @@ typedef struct{
 typedef struct tnode
 {
     char *key;
-    ST_data data;
+    ST_data *data;
     t_node *left;
     t_node *right;
+    int height;
 }t_node;
 
 /*
@@ -52,6 +54,73 @@ typedef struct tnode
 *@param **tree pointer to the root pointer
 */
 void bvs_init(t_node **tree);
+
+/*
+*@brief function creates node and initialize all data
+*@param *key key of the new node
+*@param *data data of the new node
+*@return pointer to created node 
+*/
+t_node* create_node(char *key, ST_data *data);
+
+/*
+*@brief recursive height of the tree
+*@param node subtree with rootptr = node 
+*@return height of the subtree with rootpr = node
+*/
+int height(t_node* node);
+
+/*
+*@brief compare two numbers and return the greater one
+*@param x first number
+*@param y second number
+*@return greter number
+*/
+int max(int x, int y);
+
+/*
+*@brief execute right rotation 
+*@param *y rotation around node y
+*@return rotated subtree
+*/
+t_node* right_rotate(t_node *y);
+
+/*
+*@brief execute left rotation 
+*@param *y rotation around node y
+*@return rotated subtree
+*/
+t_node* left_rotate(t_node *y);
+
+/*
+*@brief balance the tree 
+*@param **tree pointer to root
+*/
+void bvs_balance(t_node **tree);
+
+/*
+*@brief insert node with key, or update data if key already exists 
+*@param **tree rootptr
+*@param *key key of inserted item
+*@param data data of inserted item
+*@return true-no error
+*@return false- error occured
+*/
+bool bvs_insert(t_node **tree, char *key, ST_data data);
+
+/*
+*@brief replace the target node with the most right node in left subtree
+*@param *target raplaced node
+*@param **tree tree, where the function looks fot the rightmost node
+*/
+void replace_by_rightmost(t_node *target, t_node **tree);
+
+/*
+*@brief delete node with given key
+*@param **tree rooptr
+*@param *key node with this key will be deleted if exists
+*/
+void bvs_delete(t_node **tree, char *key);
 
 /*
 *@brief function searches for the node with given key

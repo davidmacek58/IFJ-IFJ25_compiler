@@ -29,15 +29,250 @@ bool bvs_search(t_node *tree, char *key, ST_data **data)
     return false;
 }
 
+t_node* create_node(char *key, ST_data *data)
+{
+    //allocation of a new node
+    t_node* new_node = (t_node*)malloc(sizeof(t_node));
+    if(!new_node) return NULL;
 
-//TODO: spravna dealokace
+    //init pointers to children
+    new_node->left=NULL;
+    new_node->right=NULL;
+    new_node->height=1;
+
+    //alloc memory for node key
+    char * node_key = (char*)malloc(strlen(key)+1);
+    if(!node_key) {free(new_node); return NULL;}
+
+    //copy the key
+    memcpy(node_key,key,strlen(key)+1);
+    new_node->key=node_key;
+
+    //alloc memory for node data
+    ST_data *new_data = (ST_data*)malloc(sizeof(ST_data));
+    if(!new_data){free(node_key); free(new_node);return NULL;}
+
+    //data assign
+    *new_data=*data;
+    new_node->data=new_data;
+    new_node->data->name=node_key;
+    
+    return new_node;
+}
+
+
+int height(t_node* node)
+{
+    if(!node) return 0;
+    int hl=height(node->left);
+    int hr=height(node->right);
+    if(hl>hr) return hl+1;
+    else return hr+1;
+}
+
+int max(int x, int y)
+{
+    if(x>y) return x;
+    else return y;
+}
+
+t_node* right_rotate(t_node *y)
+{
+    t_node* x=y->left;
+    y->left=x->right;
+    x->right=y;
+
+    y->height=max(height(y->left),height(y->right))+1;
+    x->height=max(height(x->left),height(x->right))+1;
+    return x;
+}
+
+t_node* left_rotate(t_node *y)
+{
+    t_node* x=y->right;
+    y->right=x->left;
+    x->left=y;
+
+    y->height=max(height(y->left),height(y->right))+1;
+    x->height=max(height(x->left),height(x->right))+1;
+    return x;
+}
+
+void bvs_balance(t_node **tree)
+{
+    //height of left and right subtree
+    int hl=height((*tree)->left);
+    int hr=height((*tree)->right);
+    (*tree)->height=max(hr,hl)+1;
+
+    int balance = hl-hr;
+    //Critical node is heavy on the left side
+    if(balance>1)
+    {   
+        int left_hl = height((*tree)->left->left);
+        int left_hr = height((*tree)->left->right);
+        int l_r_case = left_hl-left_hr;
+        //LL- critical node is heavy on the left side and the left son is also heavy on the left side
+        if(l_r_case<0)
+        {
+            *tree=right_rotate(*tree);
+            return;
+        }
+        //LR- critical node is heavy on the left side and the left son is heavy on the right side
+        else if(l_r_case>0)
+        {
+            (*tree)->left=left_rotate((*tree)->left);
+            *tree=right_rotate(*tree);
+            return;
+        }
+
+    }
+    //Critical node is heavy on the right side 
+    if(balance<-1)
+    {
+        int right_hl = height((*tree)->right->left);
+        int right_hr = height((*tree)->right->right);
+        int l_r_case = right_hl-right_hr;
+        //RL- critical node is heavy on the right side and the right son is heavy on the left side
+        if(l_r_case<0)
+        {
+            (*tree)->right=right_rotate((*tree)->right);
+            *tree=left_rotate(*tree);
+            return;
+        }
+        //RR- critical node is heavy on the right side and the right son is heavy on the right side
+        else if(l_r_case>0)
+        {
+            *tree=left_rotate(*tree);
+            return;
+        }
+    }
+}
+
+//todo
+bool bvs_insert(t_node **tree, char *key, ST_data data)
+{
+    if(!tree) return false;
+    //empty tree
+    if(!(*tree))
+    {   //create node and return
+        (*tree)=create_node(key,&data);
+        if(!(*tree)) return false;
+        return true;
+    }
+
+    int cmp=strcmp(key,(*tree)->key);
+    //node exists,update data
+    if(cmp==0)
+    {
+        *(*tree)->data=data;
+        (*tree)->data->name=(*tree)->key;
+        return true;
+    }
+    //inserted key is lesser than node tree 
+    else if(cmp<0)
+    {
+        //insert in the left substree
+        bool no_err = bvs_insert(&(*tree)->left,key,data);
+        if(!no_err) return false;
+    }
+    //inserted key is greater than node tree
+    else
+    {   //insert in the right subtree
+        bool no_err = bvs_insert(&(*tree)->right,key,data);
+        if(!no_err) return false;
+    }
+
+    bvs_balance(tree);
+
+    return true;
+}
+
+void replace_by_rightmost(t_node *target, t_node **tree)
+{
+    if(!tree || !(*tree)) return;
+    //rightmost node found 
+    if((*tree)->right==NULL)
+    {
+        free(target->key);
+        target->key=(*tree)->key;
+        free(target->data);
+        target->data=(*tree)->data;
+
+        t_node * only_child=(*tree);
+        (*tree)=only_child->left;
+        free((*tree));
+        return;
+    }
+    //search for the rightmost in right subtree
+    else
+    {
+        replace_by_rightmost(target,&(*tree)->right);
+        return;
+    }
+}
+
+void bvs_delete(t_node **tree, char *key)
+{
+    if(!tree || !(*tree)) return;
+
+    int cmp=strcmp(key,(*tree)->key);
+    //deleted item is in the left subtree
+    if(cmp<0)
+    {
+        bvs_delete(&(*tree)->left,key);
+    }
+    //deleted item is in the right subtree
+    else if(cmp>0)
+    {
+        bvs_delete(&(*tree)->right,key);
+    }
+    //current node is being deleted
+    else
+    {
+        //no children case
+        if((*tree)->left==NULL && (*tree)->right==NULL)
+        {
+            free((*tree)->data);
+            free((*tree)->key);
+            free((*tree));
+            *tree=NULL;
+            return;
+        }
+        //both children exists 
+        else if((*tree)->right!=NULL && (*tree)->left !=NULL)
+        {
+            replace_by_rightmost(*tree,&(*tree)->left);
+        }
+        //only one child exists
+        else
+        {
+            t_node *only_child=*tree;
+
+            if((*tree)->left==NULL) *tree=(*tree)->right;
+            else if((*tree)->right==NULL) *tree=(*tree)->left;
+
+            free(only_child->data);
+            free(only_child->key);
+            free(only_child);
+            only_child=NULL;
+        }
+    }
+    
+    if(!(*tree)) return;
+    //rebalance
+    bvs_balance(tree);
+}
+
 void bvs_dispose(t_node **tree)
 {
-    if((*tree)!=NULL || tree !=NULL)
+    if(tree !=NULL || (*tree)!=NULL)
     {
         bvs_dispose(&(*tree)->left);
         bvs_dispose(&(*tree)->right);
-        //dealokace dat
-        tree=NULL;
+        if((*tree)->data) free((*tree)->data);
+        if((*tree)->key) free((*tree)->key);
+        free((*tree));
+        *tree=NULL;
     }
 }
