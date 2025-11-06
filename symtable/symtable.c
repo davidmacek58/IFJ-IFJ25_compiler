@@ -7,12 +7,12 @@
 #include "symtable.h"
 #include <string.h>
 
-void bvs_init(t_node **tree)
+static void bvs_init(t_node **tree)
 {
     *tree = NULL;
 }
 
-bool bvs_search(t_node *tree, char *key, ST_data **data)
+static bool bvs_search(t_node *tree, char *key, ST_data **data)
 {
     if(!tree) return false;
     //keys are equal
@@ -30,7 +30,7 @@ bool bvs_search(t_node *tree, char *key, ST_data **data)
     return false;
 }
 
-t_node* create_node(char *key, ST_data *data)
+static t_node* create_node(char *key, ST_data *data)
 {
     //allocation of a new node
     t_node* new_node = (t_node*)malloc(sizeof(t_node));
@@ -62,7 +62,7 @@ t_node* create_node(char *key, ST_data *data)
 }
 
 
-int height(t_node* node)
+static int height(t_node* node)
 {
     if(!node) return 0;
     int hl=height(node->left);
@@ -71,13 +71,13 @@ int height(t_node* node)
     else return hr+1;
 }
 
-int max(int x, int y)
+static int max(int x, int y)
 {
     if(x>y) return x;
     else return y;
 }
 
-t_node* right_rotate(t_node *y)
+static t_node* right_rotate(t_node *y)
 {
     t_node* x=y->left;
     y->left=x->right;
@@ -88,7 +88,7 @@ t_node* right_rotate(t_node *y)
     return x;
 }
 
-t_node* left_rotate(t_node *y)
+static t_node* left_rotate(t_node *y)
 {
     t_node* x=y->right;
     y->right=x->left;
@@ -99,7 +99,7 @@ t_node* left_rotate(t_node *y)
     return x;
 }
 
-void bvs_balance(t_node **tree)
+static void bvs_balance(t_node **tree)
 {
     if(!tree || !(*tree)) return;
     //height of left and right subtree
@@ -151,8 +151,8 @@ void bvs_balance(t_node **tree)
     }
 }
 
-//todo
-bool bvs_insert(t_node **tree, char *key, ST_data data)
+
+static bool bvs_insert(t_node **tree, char *key, ST_data data)
 {
     if(!tree) return false;
     //empty tree
@@ -190,7 +190,7 @@ bool bvs_insert(t_node **tree, char *key, ST_data data)
     return true;
 }
 
-void replace_by_rightmost(t_node *target, t_node **tree)
+static void replace_by_rightmost(t_node *target, t_node **tree)
 {
     if(!tree || !(*tree)) return;
     //rightmost node found 
@@ -214,7 +214,7 @@ void replace_by_rightmost(t_node *target, t_node **tree)
     }
 }
 
-void bvs_delete(t_node **tree, char *key)
+static void bvs_delete(t_node **tree, char *key)
 {
     if(!tree || !(*tree)) return;
 
@@ -266,7 +266,7 @@ void bvs_delete(t_node **tree, char *key)
     bvs_balance(tree);
 }
 
-void bvs_dispose(t_node **tree)
+static void bvs_dispose(t_node **tree)
 {
     if(tree !=NULL && (*tree)!=NULL)
     {

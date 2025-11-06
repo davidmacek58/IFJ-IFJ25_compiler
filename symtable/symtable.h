@@ -55,7 +55,7 @@ typedef t_node* symtable_t;
 *@brief function sets the value of pointer to NULL
 *@param **tree pointer to the root pointer
 */
-void bvs_init(t_node **tree);
+static void bvs_init(t_node **tree);
 
 /*
 *@brief function creates node and initialize all data
@@ -63,14 +63,14 @@ void bvs_init(t_node **tree);
 *@param *data data of the new node
 *@return pointer to created node 
 */
-t_node* create_node(char *key, ST_data *data);
+static t_node* create_node(char *key, ST_data *data);
 
 /*
 *@brief recursive height of the tree
 *@param node subtree with rootptr = node 
 *@return height of the subtree with rootpr = node
 */
-int height(t_node* node);
+static int height(t_node* node);
 
 /*
 *@brief compare two numbers and return the greater one
@@ -78,27 +78,27 @@ int height(t_node* node);
 *@param y second number
 *@return greter number
 */
-int max(int x, int y);
+static int max(int x, int y);
 
 /*
 *@brief execute right rotation 
 *@param *y rotation around node y
 *@return rotated subtree
 */
-t_node* right_rotate(t_node *y);
+static t_node* right_rotate(t_node *y);
 
 /*
 *@brief execute left rotation 
 *@param *y rotation around node y
 *@return rotated subtree
 */
-t_node* left_rotate(t_node *y);
+static t_node* left_rotate(t_node *y);
 
 /*
 *@brief balance the tree 
 *@param **tree pointer to root
 */
-void bvs_balance(t_node **tree);
+static void bvs_balance(t_node **tree);
 
 /*
 *@brief insert node with key, or update data if key already exists 
@@ -108,21 +108,21 @@ void bvs_balance(t_node **tree);
 *@return true-no error
 *@return false- error occured
 */
-bool bvs_insert(t_node **tree, char *key, ST_data data);
+static bool bvs_insert(t_node **tree, char *key, ST_data data);
 
 /*
 *@brief replace the target node with the most right node in left subtree
 *@param *target raplaced node
 *@param **tree tree, where the function looks fot the rightmost node
 */
-void replace_by_rightmost(t_node *target, t_node **tree);
+static void replace_by_rightmost(t_node *target, t_node **tree);
 
 /*
 *@brief delete node with given key
 *@param **tree rooptr
 *@param *key node with this key will be deleted if exists
 */
-void bvs_delete(t_node **tree, char *key);
+static void bvs_delete(t_node **tree, char *key);
 
 /*
 *@brief function searches for the node with given key
@@ -131,13 +131,13 @@ void bvs_delete(t_node **tree, char *key);
 *@param **data pointer to the data content of searched node 
 *@return true if node exists, else false 
 */
-bool bvs_search(t_node *tree, char *key, ST_data **data);
+static bool bvs_search(t_node *tree, char *key, ST_data **data);
 
 /*
 *@brief delete all nodes and free all allocated items
 *@param **tree pointer to the root pointer
 */
-void bvs_dispose(t_node **tree);
+static void bvs_dispose(t_node **tree);
 
 //------------------------symtable interface funtions-------
 
