@@ -6,8 +6,9 @@
 
 #include "stack.h"
 
-bool scope_stack_init(scope_stack_t *s, int capacity)
-{
+bool scope_stack_init(scope_stack_t *s)
+{   
+    int capacity = INIT_CAP;
     if(!s) return false;
     //alloc stack
     s->items = (symtable_t*)malloc(sizeof(symtable_t)*capacity);
@@ -37,7 +38,7 @@ static bool stack_double_capacity(scope_stack_t *s)
     return true;
 }
 
-bool scope_stack_push(scope_stack_t *s)
+bool scope_stack_push(scope_stack_t *s,symtable_t scope)
 {
     if(!s || !s->items) return false;
     //stack is full
@@ -47,8 +48,6 @@ bool scope_stack_push(scope_stack_t *s)
         if(!no_err) return false;
     }
     //create scope and push it
-    symtable_t scope = NULL;
-    symtable_init(&scope);
     s->top++;
     s->items[s->top]=scope;
     return true;

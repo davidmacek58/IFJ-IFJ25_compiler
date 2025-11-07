@@ -294,7 +294,7 @@ void symtable_dispose(symtable_t *t)
 ST_data *symtable_search(symtable_t t, char *name)
 {
     ST_data *data=NULL;
-    bool found = bvs_search(t,name,data);
+    bool found = bvs_search(t,name,&data);
     if(found) return data;
     else return NULL;
 }

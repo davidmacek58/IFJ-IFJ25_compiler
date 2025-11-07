@@ -11,14 +11,14 @@ typedef struct{
     int capacity;
 }scope_stack_t;
 
+#define INIT_CAP 4
 
 /*
-*@brief initialize scope_stack_t structure
+*@brief initialize scope_stack_t structure with capacity=4
 *@param *s stack
-*@param capacity capacity of stack
 *@return true- no error,    false- error
 */
-bool scope_stack_init(scope_stack_t *s, int capacity);
+bool scope_stack_init(scope_stack_t *s);
 
 /*
 *@brief doubles the capacity of stack
@@ -32,7 +32,7 @@ static bool stack_double_capacity(scope_stack_t *s);
 *@param *s stack
 *@return true if success, else false
 */
-bool scope_stack_push(scope_stack_t *s);
+bool scope_stack_push(scope_stack_t *s,symtable_t scope);
 
 /*
 *@brief pop item from the stack
