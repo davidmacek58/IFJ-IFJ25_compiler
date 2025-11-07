@@ -44,10 +44,10 @@ $(BUILD_DIR)/main.o: main.c parser/parser.h parser/ast.h scanner/scanner.h | $(B
 $(BUILD_DIR)/scanner.o: scanner/scanner.c scanner/scanner.h scanner/token.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/symtable.o: symtable/symtable.c scanner/token.h | $(BUILD_DIR)
+$(BUILD_DIR)/symtable.o: symtable/symtable.c symtable/symtable.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/stack.o: symtable/stack.c scanner/token.h | $(BUILD_DIR)
+$(BUILD_DIR)/stack.o: symtable/stack.c symtable/stack.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/parser.o: parser/parser.c parser/parser.h parser/ast.h scanner/scanner.h | $(BUILD_DIR)
