@@ -7,11 +7,22 @@
 #include "symtable.h"
 #include <string.h>
 
+/*
+*@brief function sets the value of pointer to NULL
+*@param **tree pointer to the root pointer
+*/
 static void bvs_init(t_node **tree)
 {
     *tree = NULL;
 }
 
+/*
+*@brief function searches for the node with given key
+*@param *tree root pointer of the tree
+*@param *key searched key
+*@param **data pointer to the data content of searched node 
+*@return true if node exists, else false 
+*/
 static bool bvs_search(t_node *tree, char *key, ST_data **data)
 {
     if(!tree) return false;
@@ -30,6 +41,12 @@ static bool bvs_search(t_node *tree, char *key, ST_data **data)
     return false;
 }
 
+/*
+*@brief function creates node and initialize all data
+*@param *key key of the new node
+*@param *data data of the new node
+*@return pointer to created node 
+*/
 static t_node* create_node(char *key, ST_data *data)
 {
     //allocation of a new node
@@ -61,7 +78,11 @@ static t_node* create_node(char *key, ST_data *data)
     return new_node;
 }
 
-
+/*
+*@brief recursive height of the tree
+*@param node subtree with rootptr = node 
+*@return height of the subtree with rootpr = node
+*/
 static int height(t_node* node)
 {
     if(!node) return 0;
@@ -71,12 +92,23 @@ static int height(t_node* node)
     else return hr+1;
 }
 
+/*
+*@brief compare two numbers and return the greater one
+*@param x first number
+*@param y second number
+*@return greter number
+*/
 static int max(int x, int y)
 {
     if(x>y) return x;
     else return y;
 }
 
+/*
+*@brief execute right rotation 
+*@param *y rotation around node y
+*@return rotated subtree
+*/
 static t_node* right_rotate(t_node *y)
 {
     t_node* x=y->left;
@@ -88,6 +120,11 @@ static t_node* right_rotate(t_node *y)
     return x;
 }
 
+/*
+*@brief execute left rotation 
+*@param *y rotation around node y
+*@return rotated subtree
+*/
 static t_node* left_rotate(t_node *y)
 {
     t_node* x=y->right;
@@ -99,6 +136,10 @@ static t_node* left_rotate(t_node *y)
     return x;
 }
 
+/*
+*@brief balance the tree 
+*@param **tree pointer to root
+*/
 static void bvs_balance(t_node **tree)
 {
     if(!tree || !(*tree)) return;
@@ -151,7 +192,14 @@ static void bvs_balance(t_node **tree)
     }
 }
 
-
+/*
+*@brief insert node with key, or update data if key already exists 
+*@param **tree rootptr
+*@param *key key of inserted item
+*@param data data of inserted item
+*@return true-no error
+*@return false- error occured
+*/
 static bool bvs_insert(t_node **tree, char *key, ST_data data)
 {
     if(!tree) return false;
@@ -190,6 +238,12 @@ static bool bvs_insert(t_node **tree, char *key, ST_data data)
     return true;
 }
 
+/*
+*@brief replace the target node with the most right node in left subtree
+*@param *target raplaced node
+*@param **tree tree, where the function looks fot the rightmost node
+*/
+
 static void replace_by_rightmost(t_node *target, t_node **tree)
 {
     if(!tree || !(*tree)) return;
@@ -213,6 +267,12 @@ static void replace_by_rightmost(t_node *target, t_node **tree)
         return;
     }
 }
+
+/*
+*@brief delete node with given key
+*@param **tree rooptr
+*@param *key node with this key will be deleted if exists
+*/
 
 static void bvs_delete(t_node **tree, char *key)
 {
@@ -265,6 +325,11 @@ static void bvs_delete(t_node **tree, char *key)
     //rebalance
     bvs_balance(tree);
 }
+
+/*
+*@brief delete all nodes and free all allocated items
+*@param **tree pointer to the root pointer
+*/
 
 static void bvs_dispose(t_node **tree)
 {

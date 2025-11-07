@@ -19,6 +19,11 @@ bool scope_stack_init(scope_stack_t *s)
     return true;
 }
 
+/*
+*@brief doubles the capacity of stack
+*@param *s stack
+*@return true is success, else false 
+*/
 static bool stack_double_capacity(scope_stack_t *s)
 {
     if(!s) return false;

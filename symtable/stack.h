@@ -3,6 +3,8 @@
 *Soubor: stack.h
 *Autori: xmacekd00 (David Macek),
 */
+#ifndef STACK_H
+#define STACK_H
 #include "symtable.h"
 
 typedef struct{
@@ -19,13 +21,6 @@ typedef struct{
 *@return true- no error,    false- error
 */
 bool scope_stack_init(scope_stack_t *s);
-
-/*
-*@brief doubles the capacity of stack
-*@param *s stack
-*@return true is success, else false 
-*/
-static bool stack_double_capacity(scope_stack_t *s);
 
 /*
 *@brief create new scope and push it
@@ -59,3 +54,5 @@ bool scope_stack_is_empty(scope_stack_t *s);
 *@param *s stack
 */
 void scope_stack_dispose(scope_stack_t *s);
+
+#endif // STACK_H
