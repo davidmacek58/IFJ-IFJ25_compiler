@@ -22,6 +22,7 @@ OBJS += $(BUILD_DIR)/scanner.o
 OBJS += $(BUILD_DIR)/parser.o
 OBJS += $(BUILD_DIR)/ast.o
 OBJS += $(BUILD_DIR)/symtable.o
+OBJS += $(BUILD_DIR)/stack.o
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
@@ -46,6 +47,9 @@ $(BUILD_DIR)/scanner.o: scanner/scanner.c scanner/scanner.h scanner/token.h | $(
 $(BUILD_DIR)/symtable.o: symtable/symtable.c scanner/token.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/stack.o: symtable/stack.c scanner/token.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(BUILD_DIR)/parser.o: parser/parser.c parser/parser.h parser/ast.h scanner/scanner.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -58,6 +62,11 @@ $(BUILD_DIR)/ast.o: parser/ast.c parser/ast.h scanner/scanner.h | $(BUILD_DIR)
 TEST_TARGET = scanner_tests
 TEST_OBJS = $(BUILD_DIR)/scanner_tests.o $(BUILD_DIR)/scanner.o $(BUILD_DIR)/symtable.o
 
+SYMTABLE_TEST_TARGET = symtable_tests
+SYMTABLE_TEST_OBJS = $(BUILD_DIR)/symtable_tests.o \
+					 $(BUILD_DIR)/symtable.o\
+					 $(BUILD_DIR)/stack.o
+
 $(TEST_TARGET): $(TEST_OBJS)
 	$(CC) $(CFLAGS) -o $(TEST_TARGET) $(TEST_OBJS)
 
@@ -66,6 +75,18 @@ $(BUILD_DIR)/scanner_tests.o: scanner/scanner_tests.c scanner/scanner.h | $(BUIL
 
 run_scanner_tests: $(TEST_TARGET)
 	./$(TEST_TARGET)
+
+$(SYMTABLE_TEST_TARGET): $(SYMTABLE_TEST_OBJS)
+	$(CC) $(CFLAGS) -o $(SYMTABLE_TEST_TARGET) $(SYMTABLE_TEST_OBJS)
+
+$(BUILD_DIR)/symtable_tests.o: symtable/symtable_tests.c symtable/symtable.h symtable/stack.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/stack.o: symtable/stack.c symtable/stack.h symtable/symtable.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+run_symtable_tests: $(SYMTABLE_TEST_TARGET)
+	./$(SYMTABLE_TEST_TARGET)
 
 
 # clean
