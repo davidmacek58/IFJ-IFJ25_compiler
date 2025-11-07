@@ -63,9 +63,7 @@ TEST_TARGET = scanner_tests
 TEST_OBJS = $(BUILD_DIR)/scanner_tests.o $(BUILD_DIR)/scanner.o $(BUILD_DIR)/symtable.o
 
 SYMTABLE_TEST_TARGET = symtable_tests
-SYMTABLE_TEST_OBJS = $(BUILD_DIR)/symtable_tests.o \
-					 $(BUILD_DIR)/symtable.o\
-					 $(BUILD_DIR)/stack.o
+SYMTABLE_TEST_OBJS = $(BUILD_DIR)/symtable_tests.o $(BUILD_DIR)/symtable.o $(BUILD_DIR)/stack.o
 
 $(TEST_TARGET): $(TEST_OBJS)
 	$(CC) $(CFLAGS) -o $(TEST_TARGET) $(TEST_OBJS)
@@ -82,9 +80,6 @@ $(SYMTABLE_TEST_TARGET): $(SYMTABLE_TEST_OBJS)
 $(BUILD_DIR)/symtable_tests.o: symtable/symtable_tests.c symtable/symtable.h symtable/stack.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/stack.o: symtable/stack.c symtable/stack.h symtable/symtable.h | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -c $< -o $@
-
 run_symtable_tests: $(SYMTABLE_TEST_TARGET)
 	./$(SYMTABLE_TEST_TARGET)
 
@@ -93,6 +88,7 @@ run_symtable_tests: $(SYMTABLE_TEST_TARGET)
 clean:
 	rm -f $(TARGET) $(TEST_TARGET)
 	rm -rf $(BUILD_DIR)
+	rm -f $(TARGET) $(SYMTABLE_TEST_TARGET)
 
 
 # pro nefanoušky makefile je zde tutorial jak přidat další položku
