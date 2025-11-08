@@ -5,6 +5,7 @@
 */
 
 #include "stack.h"
+#include <stdio.h>
 
 bool scope_stack_init(scope_stack_t *s)
 {   
@@ -45,12 +46,12 @@ static bool stack_double_capacity(scope_stack_t *s)
 
 bool scope_stack_push(scope_stack_t *s,symtable_t scope)
 {
-    if(!s || !s->items) return false;
+    if(!s || !s->items) {fprintf(stderr,"no stack or stack item\n");return false;}
     //stack is full
     if(s->top+1>= s->capacity)
     {
         bool no_err = stack_double_capacity(s);
-        if(!no_err) return false;
+        if(!no_err) {fprintf(stderr,"double size error\n");return false;}
     }
     //create scope and push it
     s->top++;

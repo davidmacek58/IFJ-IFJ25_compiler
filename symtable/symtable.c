@@ -202,7 +202,7 @@ static void bvs_balance(t_node **tree)
 */
 static bool bvs_insert(t_node **tree, char *key, ST_data data)
 {
-    if(!tree) return false;
+    if(!tree || !key) return false;
     //empty tree
     if(!(*tree))
     {   //create node and return
