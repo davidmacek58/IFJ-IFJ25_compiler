@@ -277,6 +277,116 @@ int symtab_insert_test(symtable_t *table)
     return 1;
 }
 
+int symtab_search_test(symtable_t *table)
+{
+    //h-j-k
+
+    ST_data *found = symtable_search(*table,"j");
+    if(found==NULL) {printf("not found existing node\n"); return 0;}
+    
+    if(strcmp(found->name,(*table)->data->name)!=0) {printf("not matching names\n"); return 0;}
+    if(found->data_type != (*table)->data->data_type) {printf("not matching data type\n");return 0;}
+    if(found->item_type != (*table)->data->item_type) {printf("not matching item type\n");return 0;}
+    if(found->frame_index != (*table)->data->frame_index) {printf("not matching frame index\n");return 0;}
+    if(found->funct_info.is_defined != (*table)->data->funct_info.is_defined) {printf("not matching funct info\n");return 0;}
+    if(found->funct_info.param_count != (*table)->data->funct_info.param_count) {printf("not matching funct info\n");return 0;}
+
+    ST_data d = make_data(ST_FUNCT,DT_NONE,0);
+    ST_data d1 = make_data(ST_FUNCT,DT_NONE,1);
+    ST_data d3 = make_data(ST_FUNCT,DT_NONE,2);
+    ST_data d4 = make_data(ST_FUNCT,DT_NONE,3);
+    ST_data d5 = make_data(ST_FUNCT,DT_NONE,4);
+
+    if(!symtable_insert(table,"aa",d)) return 0;
+    if(!symtable_insert(table,"ax",d1)) return 0;
+    if(!symtable_insert(table,"ab",d3)) return 0;
+    if(!symtable_insert(table,"aee",d4)) return 0;
+    if(!symtable_insert(table,"aad",d5)) return 0;
+
+    found= symtable_search(*table,"aee");
+    if(!found) {printf("not found existing ndoe\n"); return 0;}
+
+    if(found->frame_index!=3) {printf("wrong node data\n");return 0;}
+
+    found= symtable_search(*table,"aeed");
+    if(found) {printf("found not existing node\n"); return 0;}
+
+    return 1;
+}
+
+int symtab_delete_test(symtable_t *table)
+{
+    printf("    7.1)TEST CASE: BASIC DELETE\n");
+    symtable_delete(table,"aa");
+    symtable_delete(table,"ax");
+    symtable_delete(table,"ab");
+    symtable_delete(table,"aee");
+    symtable_delete(table,"aad");
+    symtable_delete(table,"h");
+    symtable_delete(table,"j");
+    symtable_delete(table,"k");
+    if((*table)!=NULL) {printf("tree should be empty\n"); return 0;}
+    printf("    SUCCESS\n");
+
+    //delete and rebalance LL
+    printf("    7.2)TEST CASE: DELETE AND REBALANCE LL\n");
+    ST_data d = make_data(ST_FUNCT,DT_NONE,0);
+    if(!symtable_insert(table,"m",d)) return 0;
+    if(!symtable_insert(table,"f",d)) return 0;
+    if(!symtable_insert(table,"t",d)) return 0;
+    if(!symtable_insert(table,"d",d)) return 0;
+
+    symtable_delete(table,"t");
+
+    if(strcmp("f",(*table)->key)!=0) {printf("LL rebalancing failed\n"); return 0;}
+    if(strcmp("d",(*table)->left->key)!=0) {printf("LL rebalancing failed\n"); return 0;}
+    if(strcmp("m",(*table)->right->key)!=0) {printf("LL rebalancing failed\n"); return 0;}
+
+    printf("    SUCESS\n");
+
+    //delete and rebalance RR
+    printf("    7.3)TEST CASE: DELETE AND REBALANCE RR\n");
+    if(!symtable_insert(table,"t",d)) return 0;
+
+    if((*table)->height!=3) {printf("wrong height\n"); return 0;}
+    symtable_delete(table,"d");
+
+    if(strcmp("m",(*table)->key)!=0) {printf("RR rebalancing failed\n"); return 0;}
+    if(strcmp("f",(*table)->left->key)!=0) {printf("RR rebalancing failed\n"); return 0;}
+    if(strcmp("t",(*table)->right->key)!=0) {printf("RR rebalancing failed\n"); return 0;}
+
+    printf("    SUCESS\n");
+
+    //delete and rebalance LR
+    printf("    7.4)TEST CASE: DELETE AND REBALANCE LR\n");
+    
+    if(!symtable_insert(table,"g",d)) return 0;
+    
+
+    symtable_delete(table,"t");
+
+    if(strcmp("g",(*table)->key)!=0) {printf("LR rebalancing failed\n"); return 0;}
+    if(strcmp("f",(*table)->left->key)!=0) {printf("LR rebalancing failed\n"); return 0;}
+    if(strcmp("m",(*table)->right->key)!=0) {printf("LR rebalancing failed\n"); return 0;}
+
+    printf("    SUCESS\n");
+
+    //delete and rebalance RL
+    printf("    7.5)TEST CASE: DELETE AND REBALANCE RL\n");
+    
+    if(!symtable_insert(table,"k",d)) return 0;
+
+    symtable_delete(table,"f");
+
+    if(strcmp("k",(*table)->key)!=0) {printf("RL rebalancing failed\n"); return 0;}
+    if(strcmp("g",(*table)->left->key)!=0) {printf("RL rebalancing failed\n"); return 0;}
+    if(strcmp("m",(*table)->right->key)!=0) {printf("RL rebalancing failed\n"); return 0;}
+
+    printf("    SUCESS\n");
+
+    return 1;
+}
+
 
 int main()
 {
@@ -325,7 +435,19 @@ int main()
     if(symtab_insert_passed==1) printf("SUCCESSFUL\n\n");
     else printf("FAILED\n\n");
 
+    printf("6)TEST CASE: SYMTABLE SEARCH\n");
+    int symtab_search_passed = symtab_search_test(&table);
+    if(symtab_search_passed==1) printf("SUCCESSFUL\n\n");
+    else printf("FAILED\n\n");
 
+    printf("7)TEST CASE: SYMTABLE DELETE\n");
+    int symtab_delete_passed = symtab_delete_test(&table);
+    if(symtab_delete_passed==1) printf("SUCCESSFUL\n\n");
+    else printf("FAILED\n\n");
+
+    
+
+    symtable_dispose(&table);
 
 
 
