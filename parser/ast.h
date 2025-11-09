@@ -12,11 +12,15 @@
 #include "token.h"
 #include "scanner.h"
 
+#include <stdbool.h>
+
 // Enum for all the expression nodes
 typedef enum {
     EXP_NUMBER,
+    EXP_UNARY_OP,
     EXP_BINARY_OP,
-    EXP_LOCAL_ID
+    EXP_LOCAL_ID,
+    EXP_BOOL
 } exp_node_type;
 
 
@@ -49,6 +53,13 @@ typedef struct number_node {
     double value;
 } number_node;
 
+// Unary op nodes
+typedef struct unary_op_node {
+    ast_node base;
+    token_t token;
+    ast_node* exp;
+} unary_op_node;
+
 // Binary op nodes
 typedef struct binary_op_node {
     ast_node base;
@@ -62,6 +73,12 @@ typedef struct local_id_node {
     ast_node base;
     token_t token;
 } local_id_node;
+
+typedef struct bool_node {
+    ast_node base;
+    token_t token;
+    bool value;
+} bool_node;
 
 
 // --- Statement nodes ---
@@ -95,8 +112,10 @@ typedef struct return_node {
 
 // Node creation functions
 ast_node* create_number_node(token_t token);
+ast_node* create_unary_op_node(token_t token, ast_node* exp);
 ast_node* create_binary_op_node(token_t token, ast_node* left, ast_node* right);
 ast_node* create_local_id_node(token_t token);
+ast_node* create_bool_node(token_t token);
 
 // Expression functions
 ast_statement_node* create_program_node();

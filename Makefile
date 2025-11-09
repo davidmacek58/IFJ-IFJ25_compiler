@@ -23,6 +23,8 @@ OBJS += $(BUILD_DIR)/parser.o
 OBJS += $(BUILD_DIR)/ast.o
 OBJS += $(BUILD_DIR)/symtable.o
 OBJS += $(BUILD_DIR)/stack.o
+OBJS += $(BUILD_DIR)/parser_stack.o
+OBJS += $(BUILD_DIR)/expression_parser.o
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
@@ -50,10 +52,16 @@ $(BUILD_DIR)/symtable.o: symtable/symtable.c symtable/symtable.h | $(BUILD_DIR)
 $(BUILD_DIR)/stack.o: symtable/stack.c symtable/stack.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/parser.o: parser/parser.c parser/parser.h parser/ast.h scanner/scanner.h | $(BUILD_DIR)
+$(BUILD_DIR)/parser.o: parser/parser.c parser/parser.h parser/ast.h scanner/scanner.h parser/expression_parser.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/ast.o: parser/ast.c parser/ast.h scanner/scanner.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/parser_stack.o: parser/parser_stack.c parser/parser_stack.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/expression_parser.o: parser/expression_parser.c parser/expression_parser.h parser/parser.h parser/ast.h parser/parser_stack.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 
@@ -95,44 +103,3 @@ clean:
 # mezi .o files je potřeba přidat daný .o soubor stejným způsobem, jako tam jsou ty předchozí
 # mezi .o build je potřeba přidat i build pro daný .o (opět stejně), je tam potřeba vložit všechny závislosti
 # !! pokud byla založená nová složka, je potřeba ji přidat nahorů k CFLAGS jako -Islozka
-
-
-# old \
-.DEFAULT_GOAL := ifj \
-\
-.PHONY: run clean \
-\
-CFLAGS = -std=c99 -Wall -Wextra \
-ifj: main.o scanner.o symtable.o parser.o ast.o \
-	gcc $(CFLAGS) -o ifj main.o scanner.o symtable.o parser.o ast.o \
-\
-main.o: main.c scanner.h token.h parser.h ast.h \
-	gcc $(CFLAGS) -c main.c -o main.o \
-\
-scanner.o: scanner.c scanner.h token.h \
-	gcc $(CFLAGS) -c scanner.c -o scanner.o \
-\
-symtable.o: symtable.c token.h \
-	gcc $(CFLAGS) -c symtable.c -o symtable.o \
-\
-parser.o: parser.c parser.h ast.h scanner.h token.h \
-	gcc $(CFLAGS) -c parser.c -o parser.o \
-\
-ast.o: ast.c ast.h scanner.h token.h \
-	gcc $(CFLAGS) -c ast.c -o ast.o \
-\
-run: ifj \
-	./ifj \
-clean: \
-	rm -f scanner_tests \
-	rm -f ifj \
-	rm -f *.o \
-\
-scanner_tests: scanner_tests.o scanner.o symtable.o \
-	gcc $(CFLAGS) -o scanner_tests scanner_tests.o scanner.o symtable.o \
-\
-scanner_tests.o: scanner_tests.c scanner.h symtable.c token.h \
-	gcc $(CFLAGS) -c scanner_tests.c -o scanner_tests.o \
-\
-run_scanner_tests: scanner_tests \
-	./scanner_tests

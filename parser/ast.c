@@ -22,6 +22,15 @@ ast_node* create_number_node(token_t token) {
     return (ast_node*)node;
 }
 
+ast_node* create_unary_op_node(token_t token, ast_node* exp) {
+    unary_op_node* node = malloc(sizeof(unary_op_node));
+    node->base.type = EXP_UNARY_OP;
+    node->token = token; // this stores the specific operation
+    node->exp = exp;
+
+    return (ast_node*)node; 
+}
+
 ast_node* create_binary_op_node(token_t token, ast_node* left, ast_node* right) {
     binary_op_node* node = malloc(sizeof(binary_op_node));
     node->base.type = EXP_BINARY_OP;
@@ -36,6 +45,15 @@ ast_node* create_local_id_node(token_t token) {
     local_id_node* node = malloc(sizeof(local_id_node));
     node->base.type = EXP_LOCAL_ID;
     node->token = token;
+
+    return (ast_node*)node;
+}
+
+ast_node* create_bool_node(token_t token) {
+    bool_node* node = malloc(sizeof(bool_node));
+    node->base.type = EXP_BOOL;
+    node->token = token;
+    node->value = (token.type == TT_KW_TRUE);
 
     return (ast_node*)node;
 }
@@ -127,6 +145,20 @@ void free_ast_expression(ast_node* exp) {
     if (!exp) return;
 
     switch (exp->type) {
+
+        case EXP_NUMBER: {
+            number_node* num = (number_node*)exp;
+            raw_token_dispose(num->token.rt);
+            break;
+        }
+
+        case EXP_UNARY_OP: {
+            unary_op_node* un_op = (unary_op_node*)exp;
+            free_ast_expression(un_op->exp);
+            raw_token_dispose(un_op->token.rt);
+            break;
+        }
+
         case EXP_BINARY_OP: {
             binary_op_node* bin_op = (binary_op_node*)exp;
             free_ast_expression(bin_op->left);
@@ -135,15 +167,15 @@ void free_ast_expression(ast_node* exp) {
             break;
         }
 
-        case EXP_NUMBER: {
-            number_node* num = (number_node*)exp;
-            raw_token_dispose(num->token.rt);
-            break;
-        }
-
         case EXP_LOCAL_ID: {
             local_id_node* id = (local_id_node*)exp;
             raw_token_dispose(id->token.rt);
+            break;
+        }
+
+        case EXP_BOOL: {
+            bool_node* bool_n = (bool_node*)exp;
+            raw_token_dispose(bool_n->token.rt);
             break;
         }
     }
@@ -186,6 +218,12 @@ void print_ast_statement(ast_statement_node* sta, int level) {
             for (int i = 0; i < level+1; i++) printf("  "); // print formating
             printf("True Branch:\n");
             print_ast_statement(if_n->true_b, level + 2);
+
+            if (if_n->false_b != NULL) {
+                for (int i = 0; i < level+1; i++) printf("  "); // print formating
+                printf("Else Branch:\n");
+                print_ast_statement(if_n->false_b, level + 2);
+            }
             break;
         }
 
@@ -207,6 +245,19 @@ void print_ast_expression(ast_node* exp, int level) {
     for (int i = 0; i < level; i++) printf("  "); // print formating
 
     switch (exp->type) {
+        case EXP_NUMBER: {
+            number_node* num = (number_node*)exp;
+            printf("Number (%f)\n", num->value);
+            break;
+        }
+
+        case EXP_UNARY_OP: {
+            unary_op_node* un_op = (unary_op_node*)exp;
+            printf("UnaryOp (%s)\n", un_op->token.rt->str);
+            print_ast_expression(un_op->exp, level + 1);
+            break;
+        }
+
         case EXP_BINARY_OP: {
             binary_op_node* bin_op = (binary_op_node*)exp;
             printf("BinaryOp (%s)\n", bin_op->token.rt->str);
@@ -215,15 +266,15 @@ void print_ast_expression(ast_node* exp, int level) {
             break;
         }
 
-        case EXP_NUMBER: {
-            number_node* num = (number_node*)exp;
-            printf("Number (%f)\n", num->value);
-            break;
-        }
-
         case EXP_LOCAL_ID: {
             local_id_node* id = (local_id_node*)exp;
             printf("LocalVar (%s)\n", id->token.rt->str);
+            break;
+        }
+
+        case EXP_BOOL: {
+            bool_node* bool_n = (bool_node*)exp;
+            printf("Bool (%s)\n", bool_n->value ? "true" : "false");
             break;
         }
     }
