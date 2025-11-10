@@ -11,6 +11,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 // --- Private declarations ---
 
@@ -20,6 +21,8 @@ static ast_statement_node* parse_statement(parser* p);
 static ast_statement_node* parse_if_statement(parser* p);
 static ast_statement_node* parse_assignment_statement(parser* p);
 static ast_statement_node* parse_return_statement(parser* p);
+static ast_statement_node* parse_while_statement(parser* p);
+static ast_statement_node* parse_var_statement(parser* p);
 
 // Helpful functions
 void syntax_error(parser* p, const char* err_msg) {
@@ -99,6 +102,12 @@ static ast_statement_node* parse_statement(parser* p) {
             // TODO: check for functions
             return parse_assignment_statement(p);
 
+        case TT_KW_while:
+            return parse_while_statement(p);
+
+        case TT_KW_var:
+            return parse_var_statement(p);
+
         case TT_EOL:
             // ! maybe not needed, test
             process_token(p, TT_EOL);
@@ -114,7 +123,7 @@ static ast_statement_node* parse_if_statement(parser* p) {
     process_token(p, TT_KW_if);
     process_token(p, TT_LPAR);
     ast_node* condition = parse_expression(p, true);
-    process_token(p, TT_RPAR);
+    process_token(p, TT_RPAR); // TODO: EOL between ) and { ???
     process_token(p, TT_L_CURLY_BR);
 
     ast_statement_node* true_branch = parse_statement_list(p, TT_R_CURLY_BR);
@@ -166,6 +175,51 @@ static ast_statement_node* parse_return_statement(parser* p) {
     return create_return_node(expr);
 }
 
+static ast_statement_node* parse_while_statement(parser* p) {
+    process_token(p, TT_KW_while);
+    process_token(p, TT_LPAR);
+    ast_node* condition = parse_expression(p, true);
+
+    if (p->error_flag) {
+        free_ast_expression(condition);
+        return NULL;
+    }
+
+    process_token(p, TT_RPAR); // TODO: EOL between ) and { ???
+    process_token(p, TT_L_CURLY_BR);
+
+    ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+
+    process_token(p, TT_R_CURLY_BR);
+
+    return create_while_node(condition, block);
+}
+
+static ast_statement_node* parse_var_statement(parser* p) {
+    process_token(p, TT_KW_var);
+
+    if (p->curr_token.type != TT_LOCAL_ID) {
+        syntax_error(p, "Expected variable name after 'var'");
+        return NULL;
+    }
+
+    token_t id_token = p->curr_token;
+    p->curr_token.rt = NULL;
+    next_token(p);
+
+    local_id_node* id_node = (local_id_node*)create_local_id_node(id_token);
+
+    if (p->curr_token.type == TT_EOL) {
+        process_token(p, TT_EOL);
+    } else if (p->curr_token.type != TT_END_OF_FILE) {
+        syntax_error(p, "Expected EOL or EOF after variable declaration");
+        free_ast_expression((ast_node*)id_node);
+        return NULL;
+    }
+
+    return create_var_node(id_node);
+}
+
 
 // --- General functios ---
 
@@ -205,6 +259,48 @@ void parser_dispose(parser* p) {
 
 ast_statement_node* parse(parser* p) {
     if (p->error_flag) return NULL;
+
+    /* // Lexical error 1 rn
+    // Check for important first line
+    if (p->curr_token.type == TT_KW_import) {
+        next_token(p);
+    } else {
+        syntax_error(p, "Program must start with line 'import \"ifj25\" for Ifj'"); //! ERR
+        return NULL;
+    }
+
+    if (p->curr_token.type == TT_STRING) {
+        if (strcmp(p->curr_token.rt->str, "ifj25") != 0) {
+            syntax_error(p, "Expected string \"ifj25\" after 'import'");
+            return NULL;
+        }
+        next_token(p);
+    } else {
+        syntax_error(p, "Expected string \"ifj25\" after 'import'"); //! ERR
+        return NULL;
+    }
+
+    if (p->curr_token.type == TT_KW_for) {
+        next_token(p);
+    } else {
+        syntax_error(p, "Expected 'for' after import string"); //! ERR
+        return NULL;
+    }
+
+    if (p->curr_token.type == TT_KW_Ifj) {
+        next_token(p);
+    } else {
+        syntax_error(p, "Expected 'Ifj' after 'for'"); //! ERR
+        return NULL;
+    }
+
+    if (p->curr_token.type == TT_EOL) {
+        next_token(p);
+    } else {
+        syntax_error(p, "Expected End of Line after import header"); //! ERR
+        return NULL;
+    }
+    */
 
     ast_statement_node* root = create_program_node();
 

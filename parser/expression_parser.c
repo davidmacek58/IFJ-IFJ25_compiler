@@ -21,6 +21,7 @@ static precedence get_precedence(token_type type) {
             return PR_AND;
         case TT_EQUAL:
         case TT_NOT_EQUAL:
+        case TT_KW_is: // TODO: for semantics - should check for right operand on right
             return PR_EQ;
         case TT_LESSER:
         case TT_GREATER:
@@ -131,16 +132,22 @@ ast_node* parse_expression(parser* p, bool is_terminating_paren) {
         // Single value (number, id...)
         if (curr_token.type == TT_UINT || curr_token.type == TT_LOCAL_ID ||
             curr_token.type == TT_FLOAT || curr_token.type == TT_KW_TRUE ||
-            curr_token.type == TT_KW_FALSE) {
+            curr_token.type == TT_KW_FALSE || curr_token.type == TT_KW_null ||
+            curr_token.type == TT_KW_Null || curr_token.type == TT_KW_Num ||
+            curr_token.type == TT_KW_String || curr_token.type == TT_HEX_UINT) {
             ast_node* new_node = NULL;
             p->curr_token.rt = NULL;
 
-            if (curr_token.type == TT_UINT || curr_token.type == TT_FLOAT) {
+            if (curr_token.type == TT_UINT || curr_token.type == TT_FLOAT || curr_token.type == TT_HEX_UINT) {
                 new_node = create_number_node(curr_token);
             } else if (curr_token.type == TT_LOCAL_ID) {
                 new_node = create_local_id_node(curr_token);
-            } else {
+            } else if (curr_token.type == TT_KW_TRUE || curr_token.type == TT_KW_FALSE) {
                 new_node = create_bool_node(curr_token);
+            } else if (curr_token.type == TT_KW_null) {
+                new_node = create_null_node(curr_token);
+            } else {
+                new_node = create_type_node(curr_token);
             }
 
             stack_push(exp_stack, new_node);
