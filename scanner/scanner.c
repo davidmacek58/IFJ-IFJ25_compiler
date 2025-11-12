@@ -1068,7 +1068,7 @@ int kw_check(token_t *token)
 {
     kw kw_table[]={{"class",TT_KW_class},{"if",TT_KW_if},{"else",TT_KW_else},{"is",TT_KW_is},{"null",TT_KW_null},
                     {"return",TT_KW_return},{"var",TT_KW_var},{"while",TT_KW_while},{"Ifj",TT_KW_Ifj},{"static",TT_KW_static},{"import",TT_KW_import},
-                    {"for",TT_KW_for},{"Num",TT_KW_Num},{"String",TT_KW_String},{"Null",TT_KW_Null},{"true",TT_KW_TRUE},{"false",TT_KW_FALSE}};
+                    {"for",TT_KW_for},{"Num",TT_KW_Num},{"String",TT_KW_String},{"Null",TT_KW_Null},{"true",TT_KW_TRUE},{"false",TT_KW_FALSE},{"Bool",TT_KW_Bool}};
     int kw_table_len = 17;
 
     if(token->type!=TT_LOCAL_ID) return 0;

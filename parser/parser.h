@@ -48,4 +48,9 @@ void parser_dispose(parser* p);
  */
 ast_statement_node* parse(parser* p);
 
+void next_token(parser* p);
+void process_token(parser* p, token_type expected_type);
+
+void syntax_error(parser* p, const char* err_msg);
+
 #endif // PARSER_H

@@ -17,9 +17,25 @@ ast_node* create_number_node(token_t token) {
     number_node* node = malloc(sizeof(number_node));
     node->base.type = EXP_NUMBER;
     node->token = token;
-    node->value = strtod(token.rt->str, NULL);
+
+    if (token.type == TT_HEX_UINT) {
+        node->value = (double)strtoul(token.rt->str, NULL, 0);
+    } else {
+        node->value = strtod(token.rt->str, NULL);
+    }
+
+    
 
     return (ast_node*)node;
+}
+
+ast_node* create_unary_op_node(token_t token, ast_node* exp) {
+    unary_op_node* node = malloc(sizeof(unary_op_node));
+    node->base.type = EXP_UNARY_OP;
+    node->token = token; // this stores the specific operation
+    node->exp = exp;
+
+    return (ast_node*)node; 
 }
 
 ast_node* create_binary_op_node(token_t token, ast_node* left, ast_node* right) {
@@ -37,6 +53,29 @@ ast_node* create_local_id_node(token_t token) {
     node->base.type = EXP_LOCAL_ID;
     node->token = token;
 
+    return (ast_node*)node;
+}
+
+ast_node* create_bool_node(token_t token) {
+    bool_node* node = malloc(sizeof(bool_node));
+    node->base.type = EXP_BOOL;
+    node->token = token;
+    node->value = (token.type == TT_KW_TRUE);
+
+    return (ast_node*)node;
+}
+
+ast_node* create_null_node(token_t token) {
+    null_node* node = malloc(sizeof(null_node));
+    node->base.type = EXP_NULL;
+    node->token = token;
+    return (ast_node*)node;
+}
+
+ast_node* create_type_node(token_t token) {
+    type_node* node = malloc(sizeof(type_node));
+    node->base.type = EXP_TYPE;
+    node->token = token;
     return (ast_node*)node;
 }
 
@@ -82,6 +121,25 @@ ast_statement_node* create_return_node(ast_node* exp) {
     return (ast_statement_node*)node;
 }
 
+ast_statement_node* create_while_node(ast_node* cond, ast_statement_node* block) {
+    while_node* node = malloc(sizeof(while_node));
+    node->base.type = STA_WHILE;
+    node->base.next = NULL;
+    node->cond = cond;
+    node->block = block;
+
+    return (ast_statement_node*)node;
+}
+
+ast_statement_node* create_var_node(local_id_node* id) {
+    var_node* node = malloc(sizeof(var_node));
+    node->base.type = STA_VAR;
+    node->base.next = NULL;
+    node->id_node = id;
+
+    return (ast_statement_node*)node;
+}
+
 
 
 // Free functions
@@ -117,6 +175,19 @@ void free_ast_statement(ast_statement_node* sta) {
             free_ast_expression(ret->exp);
             break;
         }
+
+        case STA_WHILE: {
+            while_node* while_n = (while_node*)sta;
+            free_ast_expression(while_n->cond);
+            free_ast_statement(while_n->block);
+            break;
+        }
+
+        case STA_VAR: {
+            var_node* var_n = (var_node*)sta;
+            free_ast_expression((ast_node*)var_n->id_node);
+            break;
+        }
     }
 
     free(sta);
@@ -127,6 +198,20 @@ void free_ast_expression(ast_node* exp) {
     if (!exp) return;
 
     switch (exp->type) {
+
+        case EXP_NUMBER: {
+            number_node* num = (number_node*)exp;
+            raw_token_dispose(num->token.rt);
+            break;
+        }
+
+        case EXP_UNARY_OP: {
+            unary_op_node* un_op = (unary_op_node*)exp;
+            free_ast_expression(un_op->exp);
+            raw_token_dispose(un_op->token.rt);
+            break;
+        }
+
         case EXP_BINARY_OP: {
             binary_op_node* bin_op = (binary_op_node*)exp;
             free_ast_expression(bin_op->left);
@@ -135,24 +220,33 @@ void free_ast_expression(ast_node* exp) {
             break;
         }
 
-        case EXP_NUMBER: {
-            number_node* num = (number_node*)exp;
-            raw_token_dispose(num->token.rt);
-            break;
-        }
-
         case EXP_LOCAL_ID: {
             local_id_node* id = (local_id_node*)exp;
             raw_token_dispose(id->token.rt);
+            break;
+        }
+
+        case EXP_BOOL: {
+            bool_node* bool_n = (bool_node*)exp;
+            raw_token_dispose(bool_n->token.rt);
+            break;
+        }
+
+        case EXP_NULL: {
+            null_node* null_n = (null_node*)exp;
+            raw_token_dispose(null_n->token.rt);
+            break;
+        }
+
+        case EXP_TYPE: {
+            type_node* type_n = (type_node*)exp;
+            raw_token_dispose(type_n->token.rt);
             break;
         }
     }
 
     free(exp);
 }
-
-
-
 
 
 void print_ast_statement(ast_statement_node* sta, int level) {
@@ -186,6 +280,12 @@ void print_ast_statement(ast_statement_node* sta, int level) {
             for (int i = 0; i < level+1; i++) printf("  "); // print formating
             printf("True Branch:\n");
             print_ast_statement(if_n->true_b, level + 2);
+
+            if (if_n->false_b != NULL) {
+                for (int i = 0; i < level+1; i++) printf("  "); // print formating
+                printf("Else Branch:\n");
+                print_ast_statement(if_n->false_b, level + 2);
+            }
             break;
         }
 
@@ -193,6 +293,27 @@ void print_ast_statement(ast_statement_node* sta, int level) {
             return_node* ret = (return_node*)sta;
             printf("Return:\n");
             print_ast_expression(ret->exp, level + 1);
+            break;
+        }
+
+        case STA_WHILE: {
+            while_node* while_n = (while_node*)sta;
+            printf("WhileStatement:\n");
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Condition:\n");
+            print_ast_expression(while_n->cond, level + 2);
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Block:\n");
+            print_ast_statement(while_n->block, level + 2);
+            break;
+        }
+
+        case STA_VAR: {
+            var_node* var_n = (var_node*)sta;
+            printf("VarDeclaration:\n");
+            print_ast_expression((ast_node*)var_n->id_node, level + 1);
             break;
         }
     }
@@ -207,6 +328,19 @@ void print_ast_expression(ast_node* exp, int level) {
     for (int i = 0; i < level; i++) printf("  "); // print formating
 
     switch (exp->type) {
+        case EXP_NUMBER: {
+            number_node* num = (number_node*)exp;
+            printf("Number (%f)\n", num->value);
+            break;
+        }
+
+        case EXP_UNARY_OP: {
+            unary_op_node* un_op = (unary_op_node*)exp;
+            printf("UnaryOp (%s)\n", un_op->token.rt->str);
+            print_ast_expression(un_op->exp, level + 1);
+            break;
+        }
+
         case EXP_BINARY_OP: {
             binary_op_node* bin_op = (binary_op_node*)exp;
             printf("BinaryOp (%s)\n", bin_op->token.rt->str);
@@ -215,15 +349,26 @@ void print_ast_expression(ast_node* exp, int level) {
             break;
         }
 
-        case EXP_NUMBER: {
-            number_node* num = (number_node*)exp;
-            printf("Number (%f)\n", num->value);
-            break;
-        }
-
         case EXP_LOCAL_ID: {
             local_id_node* id = (local_id_node*)exp;
             printf("LocalVar (%s)\n", id->token.rt->str);
+            break;
+        }
+
+        case EXP_BOOL: {
+            bool_node* bool_n = (bool_node*)exp;
+            printf("Bool (%s)\n", bool_n->value ? "true" : "false");
+            break;
+        }
+
+        case EXP_NULL: {
+            printf("null\n");
+            break;
+        }
+
+        case EXP_TYPE: {
+            type_node* type_n = (type_node*)exp;
+            printf("Type (%s)\n", type_n->token.rt->str);
             break;
         }
     }

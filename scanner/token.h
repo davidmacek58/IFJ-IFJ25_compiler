@@ -26,6 +26,7 @@ typedef enum{
     TT_KW_Null, 
     TT_KW_TRUE,
     TT_KW_FALSE,
+    TT_KW_Bool,
     TT_GLOBAL_ID, 
     TT_IFJ_FUNCTION, 
     TT_UINT, 
