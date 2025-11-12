@@ -1,0 +1,180 @@
+
+/*
+*Projekt: Prekladac jazyka IFJ25
+*Soubor: ast-ext.h
+*Autori: xkolaca00 (Adam Koláček),
+*/
+
+
+#ifndef AST_EXT_H
+#define AST_EXT_H
+
+// Includes
+#include "token.h"
+#include "symtable.h"
+
+// Enum for all the expression nodes
+typedef enum {
+    EXP_NUMBER,
+    EXP_BINARY_OP,
+    EXP_LOCAL_ID,
+    EXP_BOOL_LITERAL,           // true / false
+    EXP_UNARY_OP,               // for example '!'
+    EXP_PAREN                   // parentheses
+} exp_node_type_ext;
+
+
+// Enum for all the statement nodes
+typedef enum {
+    STA_PROGRAM,
+    STA_ASSIGNMENT,
+    STA_IF,
+    STA_RETURN,
+    STA_IF_ELSEIF_ELSE,         // new combinations
+    STA_BLOCK_ONELINE           // oneline block
+} sta_node_type_ext;
+
+
+// General node for extended AST expressions
+typedef struct ast_node_ext {
+    exp_node_type_ext type;
+} ast_node_ext;
+
+
+// General node for extended AST statements
+typedef struct ast_statement_node_ext {
+    sta_node_type_ext type;                     // extended type
+    struct ast_statement_node_ext* next;        // pointer to next statement
+} ast_statement_node_ext;
+
+
+// --- Extended expression nodes ---
+
+typedef struct number_node_ext {
+    ast_node_ext base;      
+    token_t token;
+    double value;
+} number_node_ext;
+
+
+typedef struct binary_op_node_ext {
+    ast_node_ext base;      
+    token_t token;                              // list of operands (+, -, *, /, &&, ||, ==, !=)
+    ast_node_ext* left;                         // left operand
+    ast_node_ext* right;                        // right operand
+} binary_op_node_ext;
+
+
+typedef struct local_id_node_ext {
+    ast_node_ext base;
+    token_t token;
+    ST_data* sym_entry;                         // sym_entry = symtable_search(...)
+} local_id_node_ext;
+
+
+typedef struct bool_literal_node_ext {
+    ast_node_ext base;
+    bool value;                                 // true or false
+    token_t token;
+} bool_literal_node_ext;
+
+
+typedef struct unary_op_node_ext {
+    ast_node_ext base;
+    token_t token;                              // for example '!'
+    ast_node_ext* operand;                      // operand
+} unary_op_node_ext;
+
+
+typedef struct paren_node_ext {
+    ast_node_ext base;
+    ast_node_ext* inner;                        // node inside the parentheses
+} paren_node_ext;
+
+
+// --- Extended Statement nodes ---
+
+// Main extended (program) node
+typedef struct program_node_ext {
+    ast_statement_node_ext base;
+    ast_statement_node_ext* start;
+    symtable_t symtab;                          // global variables
+} program_node_ext;
+
+
+typedef struct assignment_node_ext {
+    ast_statement_node_ext base;
+    local_id_node_ext* id_node;                 // variable
+    ast_node_ext* exp;                          // assigned expression
+} assignment_node_ext;
+
+
+typedef struct if_node_ext {
+    ast_statement_node_ext base;
+    ast_node_ext* cond;                         // condition
+    ast_statement_node_ext* true_b;             // true branch
+    ast_statement_node_ext* false_b;            // false branch
+    symtable_t symtab;
+} if_node_ext;
+
+
+typedef struct return_node_ext {
+    ast_statement_node_ext base;
+    ast_node_ext* exp;                          // return value
+} return_node_ext;
+
+
+typedef struct block_oneline_node_ext {
+    ast_statement_node_ext base;
+    ast_node_ext* expr;
+    symtable_t symtab;
+} block_oneline_node_ext;
+
+
+typedef struct elseif_node_ext {
+    ast_node_ext* cond;
+    ast_statement_node_ext* body;
+    struct elseif_node_ext* next;
+} elseif_node_ext;
+
+
+typedef struct if_elseif_else_node_ext {
+    ast_statement_node_ext base;
+    ast_node_ext* cond;
+    ast_statement_node_ext* true_b;
+    elseif_node_ext* elseif_list;
+    ast_statement_node_ext* else_b;
+    symtable_t symtab;
+} if_elseif_else_node_ext;
+
+
+
+
+// --- Expression node creation functions ---
+ast_node_ext* create_number_node_ext(token_t token);
+ast_node_ext* create_binary_op_node_ext(token_t token, ast_node_ext* left, ast_node_ext* right);
+ast_node_ext* create_local_id_node_ext(token_t token);
+ast_node_ext* create_bool_literal_node_ext(token_t token, bool value);
+ast_node_ext* create_unary_op_node_ext(token_t token, ast_node_ext* operand);
+ast_node_ext* create_paren_node_ext(ast_node_ext* inner);
+
+
+// --- Statement node creation functions ---
+ast_statement_node_ext* create_program_node_ext();
+ast_statement_node_ext* create_assignment_node_ext(local_id_node_ext* id, ast_node_ext* exp);
+ast_statement_node_ext* create_if_node_ext(ast_node_ext* cond, ast_statement_node_ext* true_b, ast_statement_node_ext* false_b);
+ast_statement_node_ext* create_return_node_ext(ast_node_ext* exp);
+ast_statement_node_ext* create_block_oneline_node_ext(ast_node_ext* expr);
+elseif_node_ext* create_elseif_node_ext(ast_node_ext* cond, ast_statement_node_ext* body);
+ast_statement_node_ext* create_if_elseif_else_node_ext(ast_node_ext* cond, ast_statement_node_ext* true_b, elseif_node_ext* elseif_list, ast_statement_node_ext* else_b);
+
+// --- AST free functions ---
+void free_ast_expression_ext(ast_node_ext* exp);
+void free_ast_statement_ext(ast_statement_node_ext* sta);
+
+// --- AST print functions ---
+void print_ast_expression_ext(ast_node_ext* exp, int level);
+void print_ast_statement_ext(ast_statement_node_ext* sta, int level);
+
+
+#endif // AST_EXT_H
