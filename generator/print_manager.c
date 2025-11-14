@@ -6,8 +6,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "print_manager.h"
-#include "instruction_table.h"
 #include "generator.h"
 
 /**

@@ -49,7 +49,7 @@ struct instruction_spec instruction_table[] = {
 
     {"AND", 3, {VAR, SYM, SYM}},
     {"OR", 3, {VAR, SYM, SYM}},
-    {"NOT", 3, {VAR, SYM, SYM}},
+    {"NOT", 2, {VAR, SYM}},
     
     {"ANDS", 0, { 0 }},
     {"ORS", 0, { 0 }},

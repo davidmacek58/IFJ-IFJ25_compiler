@@ -9,11 +9,11 @@
 #include <string.h>
 #include <math.h>
 #include "generator.h"
-#include "ast-ext.h"
-#include "instruction_table.h"
-#include "symtable.h"
 
 // Forward declarations of generative functions
+
+static void generate_statement(ast_statement_node_ext* node);
+static char* generate_expression(ast_node_ext* exp);
 
 static void gen_assignment(assignment_node_ext* node);
 static void gen_if(if_node_ext* node);
@@ -38,6 +38,25 @@ static char* gen_paren(paren_node_ext* node);
 static int label_counter = 0;
 static int new_label(){
     return label_counter++;
+}
+
+static int tmp_counter = 0;
+
+//Function for creating new temporary value
+static char* new_tmp() {
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "LF@%%tmp%d", tmp_counter++);
+
+    char* out = malloc(strlen(buffer) + 1);
+    strcpy(out, buffer);
+
+    struct operand op[1];
+    op[0].type = VAR;
+    op[0].value = out;
+
+    print_instruction("DEFVAR", 1, op);
+
+    return out;
 }
 
 
@@ -139,17 +158,12 @@ static void gen_assignment(assignment_node_ext* node){
         exit(99);
     }
 
-    //generates left side
+    //generates left and right and checks if ok
     char* left_side = gen_local_id(node->id_node);
-    if(left_side == NULL) {
-        print_error(99);
-        exit(99);
-    }
-
-    //generates right side
     char* right_side = generate_expression(node->exp);
-    if(right_side == NULL){
+    if(!left_side || !right_side) {
         free(left_side);
+        free(right_side);
         print_error(99);
         exit(99);
     }
@@ -185,11 +199,106 @@ static void gen_block_oneline(block_oneline_node_ext* node){
 
 }
 
-
 //Expression genereting functions
-
 static char* gen_binary_op(binary_op_node_ext* node){
+    if(node == NULL){
+        return NULL;
+    }
 
+    //Resolves right and left expression
+    char* left_side = generate_expression(node->left);
+    char* right_side = generate_expression(node->right);
+
+    if(!left_side || !right_side){
+        free(left_side);
+        free(right_side);
+        print_error(99);
+        exit(99);
+    }
+
+    //Selects correct instuction based on token
+    char* instruction = NULL;
+    bool negate = false;
+
+    switch(node->token.type){
+        case TT_PLUS:
+            instruction = "ADD";
+            break;
+        case TT_MINUS:
+            instruction = "SUB";
+            break;
+        case TT_MUL:
+            instruction = "MUL";
+            break;
+        case TT_DIV:
+            instruction = "DIV";
+            break;
+        case TT_EQUAL:
+            instruction ="EQ";
+            break;
+        case TT_GREATER:
+            instruction = "GT";
+            break;
+        case TT_LESSER:
+            instruction = "LT";
+            break;
+        case TT_AND:
+            instruction = "AND";
+            break;
+        case TT_OR:
+            instruction = "OR";
+            break;
+        case TT_NOT_EQUAL:
+            instruction = "EQ";
+            negate = true;
+            break;  
+        case TT_GREATER_EQ:
+            instruction = "LT";
+            negate = true;
+            break;
+        case TT_LESSER_EQ:
+            instruction = "GT";
+            negate = true;
+            break;
+
+        default:
+        free(left_side);
+        free(right_side);
+        print_error(99);
+        exit(99);
+
+    }
+
+    char* tmp = new_tmp();
+
+    struct operand op[3];
+    op[0].type = VAR;
+    op[0].value = tmp;
+
+    op[1].type = SYM;
+    op[1].value = left_side;
+
+    op[2].type = SYM;
+    op[2].value = right_side;
+    
+    print_instruction(instruction, 3, op);
+
+    if(negate == true){
+        struct operand negop[2];
+
+        negop[0].type = VAR;
+        negop[0].value = tmp;
+        
+        negop[1].type = SYM;
+        negop[1].value = tmp;
+
+        print_instruction("NOT", 2, negop);
+    }
+
+    free(left_side);
+    free(right_side);
+
+    return tmp;
 }
 
 //Function which takes a number node and generates int@/float@ expression, ready for ifjcode output
@@ -309,7 +418,37 @@ static char* gen_bool_literal(bool_literal_node_ext* node){
 } 
 
 static char* gen_unary_op(unary_op_node_ext* node){
+    if(node == NULL){
+        return NULL;
+    }
 
+    char *operand = generate_expression(node->operand);
+
+    if(operand == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    if(node->token.type != TT_NOT){
+        free(operand);
+        print_error(99);
+        exit(99);
+    }
+
+    char* result = new_tmp();
+
+    struct operand op[2];
+
+    op[0].type = VAR;
+    op[0].value = result;
+
+    op[1].type = SYM;
+    op[1].value = operand;
+
+    print_instruction("NOT", 2, op);
+
+    free(operand);
+    return result;
 }
 
 static char* gen_paren(paren_node_ext* node){
