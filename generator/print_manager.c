@@ -72,9 +72,7 @@ int print_instruction(char *instr_name, unsigned operand_count, struct operand o
 int print_error(int error_code){
 
     //Based on the error code provided, prints out the aproperiate message to stderr
-    switch(error_code){
-        //Will finish
-    }
 
+    fprintf(stderr, "Error %d: internal generator error", 99);
     return error_code;
 }

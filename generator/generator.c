@@ -129,10 +129,44 @@ static char* generate_expression(ast_node_ext* exp){
 * ======================
 */
 
-
 //Statement genereting functions
-static void gen_assignment(assignment_node_ext* node){
 
+//Note - any space allocated in gen_expression fuctions needs to be removed 
+//by its caller - some gen_statement function
+static void gen_assignment(assignment_node_ext* node){
+    if(node == NULL || node->id_node == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    //generates left side
+    char* left_side = gen_local_id(node->id_node);
+    if(left_side == NULL) {
+        print_error(99);
+        exit(99);
+    }
+
+    //generates right side
+    char* right_side = generate_expression(node->exp);
+    if(right_side == NULL){
+        free(left_side);
+        print_error(99);
+        exit(99);
+    }
+
+    struct operand ops[2];
+    ops[0].type = VAR;
+    ops[0].value = left_side;
+
+    ops[1].type = SYM;
+    ops[1].value = right_side;
+
+    print_instruction("MOVE", 2, ops);
+
+    free(left_side);
+    free(right_side);
+
+    return;
 }
 
 static void gen_if(if_node_ext* node){
@@ -158,15 +192,119 @@ static char* gen_binary_op(binary_op_node_ext* node){
 
 }
 
+//Function which takes a number node and generates int@/float@ expression, ready for ifjcode output
 static char* gen_number(number_node_ext* node){
+    if(node == NULL){
+        return NULL;
+    }
 
+    double value = node->value;
+    double intpart;
+
+    //Decides if the value is int or float
+    if(modf(value, &intpart) == 0.0){
+
+        long long int_value = (long long) intpart;
+
+        //Finds length of the final string, then allocates memory for it
+        int allocSpace = snprintf(NULL, 0, "int@%lld", int_value);
+        //snprintf returns the string length without the "\0" character
+        //space for character needs to be added manually
+        char* output = malloc((size_t) allocSpace + 1);
+
+        if(!output){
+            return NULL;
+        }
+
+        snprintf(output, (size_t)allocSpace+1, "int@%lld", int_value);
+        return output;
+    }
+    else{
+
+        int allocSpace = snprintf(NULL, 0, "float@%a", value);
+        char* output = malloc((size_t)allocSpace + 1);
+
+        if(!output){
+            return NULL;
+        }
+
+        snprintf(output, (size_t)allocSpace+1, "float@%a", value);
+
+        return output;
+    }
 }
 
+//Function which takes local id node and generates local id expression, ready for ifjcode output
 static char* gen_local_id(local_id_node_ext* node){
+    //Prevents null pointer error, returns nil@nil 
+    if(node == NULL || node->sym_entry == NULL || node->sym_entry->name == NULL){
+        char *nil_return = malloc(8);
+        if (!nil_return) return NULL;
+        memcpy(nil_return, "nil@nil", 8);
+        return nil_return;
+    }
 
+    const char* name = node->sym_entry->name;
+    const char* prefix;
+
+    switch(node->sym_entry->item_type){
+        case ST_GLOBAL_VAR:
+            prefix = "GF@";
+            break;
+        case ST_LOCAL_VAR:
+        case ST_FUNCT_PARAM:
+            prefix = "LF@";
+            break;
+        default:
+            prefix = "GF@";
+    }
+
+    size_t prefix_len = strlen(prefix);
+    size_t name_len = strlen(name);
+
+    char* out = malloc(name_len + prefix_len + 1);
+    if(!out){
+        return NULL;
+    }
+
+    memcpy(out, prefix, prefix_len);
+    memcpy(out + prefix_len, name, name_len);
+    out[prefix_len + name_len] = '\0';
+
+    return out;
 }
 
+
+//Function which takes bool literal node and generates bool@ expression, ready for ifjcode output
 static char* gen_bool_literal(bool_literal_node_ext* node){
+    if(node == NULL){
+        return NULL;
+    }
+
+    bool value = node->value;
+
+    if(value == true){
+        int allocLength = snprintf(NULL, 0, "bool@true");
+        char* output = malloc((size_t)allocLength + 1);
+
+        if(!output){
+            return NULL;
+        }
+
+        snprintf(output, (size_t)allocLength + 1, "bool@true");
+        return output;
+    }
+    else{
+        int allocLength = snprintf(NULL, 0, "bool@false");
+        char* output = malloc((size_t)allocLength + 1);
+
+        if(!output){
+            return NULL;
+        }
+
+        snprintf(output, (size_t)allocLength+1, "bool@false");
+        return output;
+    }
 
 } 
 
