@@ -13,13 +13,17 @@
 #include "token.h"
 #include "symtable.h"
 
+#include <stdbool.h>
+
 // Enum for all the expression nodes
 typedef enum {
     EXP_NUMBER,
+    EXP_UNARY_OP,               // for example '!'
     EXP_BINARY_OP,
     EXP_LOCAL_ID,
-    EXP_BOOL_LITERAL,           // true / false
-    EXP_UNARY_OP,               // for example '!'
+    EXP_BOOL,                   // true / false
+    EXP_NULL,
+    EXP_TYPE,
     EXP_PAREN                   // parentheses
 } exp_node_type_ext;
 
@@ -31,7 +35,9 @@ typedef enum {
     STA_IF,
     STA_RETURN,
     STA_IF_ELSEIF_ELSE,         // new combinations
-    STA_BLOCK_ONELINE           // oneline block
+    STA_BLOCK_ONELINE,           // oneline block
+    STA_WHILE,
+    STA_VAR
 } sta_node_type_ext;
 
 
@@ -50,13 +56,21 @@ typedef struct ast_statement_node_ext {
 
 // --- Extended expression nodes ---
 
+// Constant number node
 typedef struct number_node_ext {
     ast_node_ext base;      
     token_t token;
     double value;
 } number_node_ext;
 
+// Unary operation node
+typedef struct unary_op_node_ext {
+    ast_node_ext base;
+    token_t token;                              // for example '!'
+    ast_node_ext* operand;                      // operand
+} unary_op_node_ext;
 
+// Binary operation node
 typedef struct binary_op_node_ext {
     ast_node_ext base;      
     token_t token;                              // list of operands (+, -, *, /, &&, ||, ==, !=)
@@ -64,32 +78,43 @@ typedef struct binary_op_node_ext {
     ast_node_ext* right;                        // right operand
 } binary_op_node_ext;
 
-
+// Local id node
 typedef struct local_id_node_ext {
     ast_node_ext base;
     token_t token;
     ST_data* sym_entry;                         // sym_entry = symtable_search(...)
 } local_id_node_ext;
 
-
-typedef struct bool_literal_node_ext {
+// Bool node
+typedef struct bool_node_ext {
     ast_node_ext base;
     bool value;                                 // true or false
     token_t token;
-} bool_literal_node_ext;
+} bool_node_ext;
 
-
-typedef struct unary_op_node_ext {
-    ast_node_ext base;
-    token_t token;                              // for example '!'
-    ast_node_ext* operand;                      // operand
-} unary_op_node_ext;
-
-
+// Parenthesses node
 typedef struct paren_node_ext {
     ast_node_ext base;
     ast_node_ext* inner;                        // node inside the parentheses
 } paren_node_ext;
+
+// Null node
+typedef struct null_node_ext {
+    ast_node_ext base;
+    token_t token;
+} null_node_ext;
+
+// Type node
+typedef struct type_node_ext {
+    ast_node_ext base;
+    token_t token;
+    ST_data* sym_entry;
+} type_node_ext;
+
+typedef struct ast_param_node_ext {
+    local_id_node_ext* id;
+    struct ast_param_node_ext* next;
+} ast_param_node_ext;
 
 
 // --- Extended Statement nodes ---
@@ -124,6 +149,21 @@ typedef struct return_node_ext {
 } return_node_ext;
 
 
+typedef struct while_node_ext {
+    ast_statement_node_ext base;
+    ast_node_ext* cond;
+    ast_statement_node_ext* block;
+    symtable_t symtab;
+} while_node_ext;
+
+
+typedef struct var_decl_node_ext {
+    ast_statement_node_ext base;
+    local_id_node_ext* id_node;
+    type_node_ext* type;
+} var_decl_node_ext;
+
+
 typedef struct block_oneline_node_ext {
     ast_statement_node_ext base;
     ast_node_ext* expr;
@@ -148,15 +188,44 @@ typedef struct if_elseif_else_node_ext {
 } if_elseif_else_node_ext;
 
 
+typedef struct function_node_ext {
+    ast_statement_node_ext base;
+    token_t name_token;
+    ast_param_node_ext* params;
+    ast_statement_node_ext* block;
+    symtable_t symtab; 
+} function_node_ext;
+
+
+typedef struct getter_node_ext {
+    ast_statement_node_ext base;
+    token_t name_token;
+    ast_statement_node_ext* block;
+    symtable_t symtab;
+} getter_node_ext;
+
+
+typedef struct setter_node_ext {
+    ast_statement_node_ext base;
+    token_t name_token;
+    ast_param_node_ext* param;
+    ast_statement_node_ext* block;
+    symtable_t symtab;
+} setter_node_ext;
+
+
 
 
 // --- Expression node creation functions ---
 ast_node_ext* create_number_node_ext(token_t token);
 ast_node_ext* create_binary_op_node_ext(token_t token, ast_node_ext* left, ast_node_ext* right);
 ast_node_ext* create_local_id_node_ext(token_t token);
-ast_node_ext* create_bool_literal_node_ext(token_t token, bool value);
+ast_node_ext* create_bool_node_ext(token_t token, bool value);
 ast_node_ext* create_unary_op_node_ext(token_t token, ast_node_ext* operand);
 ast_node_ext* create_paren_node_ext(ast_node_ext* inner);
+ast_node_ext* create_null_node_ext(token_t token);
+ast_node_ext* create_type_node_ext(token_t token, ST_data* sym_entry);
+ast_node_ext* create_param_node_ext(local_id_node_ext* id);
 
 
 // --- Statement node creation functions ---
@@ -165,8 +234,13 @@ ast_statement_node_ext* create_assignment_node_ext(local_id_node_ext* id, ast_no
 ast_statement_node_ext* create_if_node_ext(ast_node_ext* cond, ast_statement_node_ext* true_b, ast_statement_node_ext* false_b);
 ast_statement_node_ext* create_return_node_ext(ast_node_ext* exp);
 ast_statement_node_ext* create_block_oneline_node_ext(ast_node_ext* expr);
-elseif_node_ext* create_elseif_node_ext(ast_node_ext* cond, ast_statement_node_ext* body);
+ast_statement_node_ext* create_elseif_node_ext(ast_node_ext* cond, ast_statement_node_ext* body);
 ast_statement_node_ext* create_if_elseif_else_node_ext(ast_node_ext* cond, ast_statement_node_ext* true_b, elseif_node_ext* elseif_list, ast_statement_node_ext* else_b);
+ast_statement_node_ext* create_while_node_ext(ast_node_ext* cond, ast_statement_node_ext* block);
+ast_statement_node_ext* create_var_node_ext(local_id_node_ext* id_node, type_node_ext* type);
+ast_statement_node_ext* create_function_node_ext(token_t name_token, ast_param_node_ext* params, ast_statement_node_ext* block);
+ast_statement_node_ext* create_getter_node_ext(token_t name_token, ast_statement_node_ext* block);
+ast_statement_node_ext* create_setter_node_ext(token_t name_token, ast_param_node_ext* param, ast_statement_node_ext* block);
 
 // --- AST free functions ---
 void free_ast_expression_ext(ast_node_ext* exp);
