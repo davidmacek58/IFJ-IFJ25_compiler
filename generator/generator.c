@@ -184,22 +184,231 @@ static void gen_assignment(assignment_node_ext* node){
 }
 
 static void gen_if(if_node_ext* node){
+    if(node == NULL || node->cond == NULL){
+        print_error(99);
+        exit(99);
+    }
 
+    //resolve condition
+    char* cond_value = generate_expression(node->cond);
+    if(!cond_value){
+        print_error(99);
+        exit(99);
+    }
+
+    //Create labels for else case if exists, and end
+    int id = new_label();
+
+    char else_label[32];
+    char end_label[32];
+
+    snprintf(else_label, sizeof(else_label), "$ELSEIF%d", id);
+    snprintf(end_label, sizeof(end_label), "$IFEND%d", id);
+
+    //Prints jump if eq. Will jump, if the condition resolved in false, wont otherwise
+    struct operand jump_ops[3];
+    jump_ops[0].type = LABEL;
+    jump_ops[0].value = else_label;
+
+    jump_ops[1].type = SYM;
+    jump_ops[1].value = cond_value;
+
+    jump_ops[2].type = SYM;
+    jump_ops[2].value = "bool@false";
+
+    print_instruction("JUMPIFEQ", 3, jump_ops);
+
+    free(cond_value);
+
+    //Generates a statement of the if part
+    if (node->true_b != NULL) {
+        generate_statement(node->true_b);
+    }
+
+    //If else statement exists, writes statement to jump to the end after the if
+    if (node->false_b != NULL) {
+        struct operand jend[1];
+        jend[0].type = LABEL;
+        jend[0].value = end_label;
+        print_instruction("JUMP", 1, jend);
+    }
+
+    struct operand lbl_else[1];
+    lbl_else[0].type = LABEL;
+    lbl_else[0].value = else_label;
+    print_instruction("LABEL", 1, lbl_else);
+
+
+    //If exists, generates a statement of the else part
+    if (node->false_b != NULL) {
+        generate_statement(node->false_b);
+
+        struct operand lbl_end[1];
+        lbl_end[0].type = LABEL;
+        lbl_end[0].value = end_label;
+        print_instruction("LABEL", 1, lbl_end);
+    }
+
+    return;
+}
+
+static void gen_if_elseif_else(if_elseif_else_node_ext* node){
+    if(node == NULL || node->cond == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    //resolve condition
+    char* cond_value = generate_expression(node->cond);
+    if(!cond_value){
+        print_error(99);
+        exit(99);
+    }
+
+    //Create labels for end and first else if/else part
+    int id = new_label();
+
+    char end_label[32];
+    snprintf(end_label, sizeof(end_label), "$IFEND%d", id);
+
+    bool has_follow = (node->elseif_list != NULL) || (node->else_b != NULL);
+
+    char else_label[32];
+    if(has_follow)
+        snprintf(else_label, sizeof(else_label), "$IFELSE%d", id);
+    else
+        snprintf(else_label, sizeof(else_label), "$IFEND%d", id);
+
+
+    //Prints jump if eq. Will jump, if the condition resolved in false, wont otherwise
+    struct operand jf_ops[3];
+    jf_ops[0].type = LABEL;
+    jf_ops[0].value = else_label;
+    jf_ops[1].type = SYM;
+    jf_ops[1].value = cond_value;
+    jf_ops[2].type = SYM;
+    jf_ops[2].value = "bool@false";
+
+    print_instruction("JUMPIFEQ", 3, jf_ops);
+
+    free(cond_value);
+
+    //Generates if statement code
+    if(node->true_b){
+        generate_statement(node->true_b);
+    }
+
+    //if statement has else/else if statements, prints jump to ensure only this part of the if statement is executed, not any other else/else if part
+    if(has_follow){
+        struct operand jend[1];
+        jend[0].type = LABEL;
+        jend[0].value = end_label;
+        print_instruction("JUMP", 1, jend);
+    }
+
+
+    //Generates label for the first else if/else statement
+    struct operand lbl_else_if[1];
+    lbl_else_if[0].type = LABEL;
+    lbl_else_if[0].value = else_label;
+    print_instruction("LABEL", 1, lbl_else_if);
+
+    //Loops through all the else if statements in the elseif_list
+    int else_if_number = 0;
+    elseif_node_ext* current_node = node->elseif_list;
+    
+    while(current_node != NULL){
+
+        //resolve elif condition
+        char* elif_cond_value = generate_expression(current_node->cond);
+        if(!elif_cond_value){
+            print_error(99);
+            exit(99);
+        }
+
+        //Creates label for the next else if/else
+        char next_label[32];
+        snprintf(next_label, sizeof(next_label), "$ELSEIF%d_%d", id, else_if_number);
+    
+        //Same print of the instruction as above
+        struct operand elif_ops[3];
+        elif_ops[0].type = LABEL;
+        elif_ops[0].value = next_label;
+        elif_ops[1].type = SYM;
+        elif_ops[1].value = elif_cond_value;
+        elif_ops[2].type = SYM;
+        elif_ops[2].value = "bool@false";
+
+
+        print_instruction("JUMPIFEQ", 3, elif_ops);
+
+        free(elif_cond_value);
+
+        if(current_node->body != NULL){
+            generate_statement(current_node->body);
+        }
+
+        if(has_follow){
+            struct operand jend[1];
+            jend[0].type = LABEL;
+            jend[0].value = end_label;
+            print_instruction("JUMP", 1, jend);
+        }
+
+        struct operand lbl_next[1];
+        lbl_next[0].type = LABEL;
+        lbl_next[0].value = next_label;
+        print_instruction("LABEL", 1, lbl_next);
+
+
+        current_node = current_node->next;
+        else_if_number++;
+    }
+
+    //If else statement exists, generates it
+
+    if(node->else_b != NULL){
+        generate_statement(node->else_b);
+    }
+            
+    if(has_follow){
+        struct operand lend[1];
+        lend[0].type = LABEL;
+        lend[0].value = end_label;
+        print_instruction("LABEL", 1, lend);
+    }
+
+    return;
 }
 
 static void gen_return(return_node_ext* node){
 
 }
 
-static void gen_if_elseif_else(if_elseif_else_node_ext* node){
-
-}
-
 static void gen_block_oneline(block_oneline_node_ext* node){
+    if(node == NULL || node->expr == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    char* result = generate_expression(node->expr);
+
+    if(!result){
+        print_error(99);
+        exit(99);
+    }
+
+    // The result is not assigned anywhere (it's a standalone expr),
+    // so we simply free the allocated SYM string.
+    free(result);
 
 }
 
 //Expression genereting functions
+
+//Function which takes a binary op node, generates right and left expression, determines correct operation
+//based on node token type, converts it to ifjcode instruction and prints it.
+//Relust of this is stored in a new temporary variable 
 static char* gen_binary_op(binary_op_node_ext* node){
     if(node == NULL){
         return NULL;
@@ -383,7 +592,6 @@ static char* gen_local_id(local_id_node_ext* node){
     return out;
 }
 
-
 //Function which takes bool literal node and generates bool@ expression, ready for ifjcode output
 static char* gen_bool_literal(bool_literal_node_ext* node){
     if(node == NULL){
@@ -417,6 +625,7 @@ static char* gen_bool_literal(bool_literal_node_ext* node){
 
 } 
 
+//Function which takes unary op node, checks if its ! and prints it
 static char* gen_unary_op(unary_op_node_ext* node){
     if(node == NULL){
         return NULL;
