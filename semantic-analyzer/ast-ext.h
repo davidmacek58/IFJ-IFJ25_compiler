@@ -218,10 +218,10 @@ typedef struct setter_node_ext {
 
 // --- Expression node creation functions ---
 ast_node_ext* create_number_node_ext(token_t token);
+ast_node_ext* create_unary_op_node_ext(token_t token, ast_node_ext* operand);
 ast_node_ext* create_binary_op_node_ext(token_t token, ast_node_ext* left, ast_node_ext* right);
 ast_node_ext* create_local_id_node_ext(token_t token);
 ast_node_ext* create_bool_node_ext(token_t token, bool value);
-ast_node_ext* create_unary_op_node_ext(token_t token, ast_node_ext* operand);
 ast_node_ext* create_paren_node_ext(ast_node_ext* inner);
 ast_node_ext* create_null_node_ext(token_t token);
 ast_node_ext* create_type_node_ext(token_t token, ST_data* sym_entry);
