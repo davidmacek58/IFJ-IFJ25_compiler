@@ -24,7 +24,7 @@ static void gen_block_oneline(block_oneline_node_ext* node);
 static char* gen_binary_op(binary_op_node_ext* node);
 static char* gen_number(number_node_ext* node);
 static char* gen_local_id(local_id_node_ext* node);
-static char* gen_bool_literal(bool_literal_node_ext* node);
+static char* gen_bool_literal(bool_node_ext* node);
 static char* gen_unary_op(unary_op_node_ext* node);
 static char* gen_paren(paren_node_ext* node);
 
@@ -131,8 +131,8 @@ static char* generate_expression(ast_node_ext* exp){
             return gen_binary_op((binary_op_node_ext*) exp);
         case EXP_LOCAL_ID:
             return gen_local_id((local_id_node_ext*) exp);
-        case EXP_BOOL_LITERAL:
-            return gen_bool_literal((bool_literal_node_ext*) exp);
+        case EXP_BOOL:
+            return gen_bool_literal((bool_node_ext*) exp);
         case EXP_UNARY_OP:
             return gen_unary_op((unary_op_node_ext*) exp);
         case EXP_PAREN:
@@ -593,7 +593,7 @@ static char* gen_local_id(local_id_node_ext* node){
 }
 
 //Function which takes bool literal node and generates bool@ expression, ready for ifjcode output
-static char* gen_bool_literal(bool_literal_node_ext* node){
+static char* gen_bool_literal(bool_node_ext* node){
     if(node == NULL){
         return NULL;
     }
