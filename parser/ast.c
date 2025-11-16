@@ -56,6 +56,14 @@ ast_node* create_local_id_node(token_t token) {
     return (ast_node*)node;
 }
 
+ast_node* create_global_id_node(token_t token) {
+    global_id_node* node = malloc(sizeof(global_id_node));
+    node->base.type = EXP_GLOBAL_ID;
+    node->token = token;
+
+    return (ast_node*)node;
+}
+
 ast_node* create_bool_node(token_t token) {
     bool_node* node = malloc(sizeof(bool_node));
     node->base.type = EXP_BOOL;
@@ -79,6 +87,30 @@ ast_node* create_type_node(token_t token) {
     return (ast_node*)node;
 }
 
+ast_node* create_function_call_node(local_id_node* id, ast_argument_node* args) {
+    function_call_node* node = malloc(sizeof(function_call_node));
+    node->base.type = EXP_FUNC_CALL;
+    node->id_node = id;
+    node->args_head = args;
+
+    return (ast_node*)node;
+}
+
+ast_node* create_string_node(token_t token) {
+    string_node* node = malloc(sizeof(string_node));
+    node->base.type = EXP_STRING;
+    node->token = token;
+    return (ast_node*)node;
+}
+
+ast_node* create_ifj_call_node(token_t func_token, ast_argument_node* args) {
+    ifj_call_node* node = malloc(sizeof(ifj_call_node));
+    node->base.type = EXP_IFJ_CALL;
+    node->func_name_token = func_token;
+    node->args_head = args;
+
+    return (ast_node*)node;
+}
 
 // --- Statement functions ---
 
@@ -87,16 +119,6 @@ ast_statement_node* create_program_node() {
     node->base.type = STA_PROGRAM;
     node->base.next = NULL;
     node->start = NULL;
-
-    return (ast_statement_node*)node;
-}
-
-ast_statement_node* create_assignment_node(local_id_node* id, ast_node* exp) {
-    assignment_node* node = malloc(sizeof(assignment_node));
-    node->base.type = STA_ASSIGNMENT;
-    node->base.next = NULL;
-    node->id_node = id;
-    node->exp = exp;
 
     return (ast_statement_node*)node;
 }
@@ -140,6 +162,86 @@ ast_statement_node* create_var_node(local_id_node* id) {
     return (ast_statement_node*)node;
 }
 
+ast_statement_node* create_class_node(token_t name_token, ast_statement_node* block) {
+    class_node* node = malloc(sizeof(class_node));
+    node->base.type = STA_CLASS;
+    node->base.next = NULL;
+    node->name_token = name_token;
+    node->block = block;
+
+    return (ast_statement_node*)node;
+}
+
+ast_statement_node* create_function_node(token_t name, ast_param_node* params, ast_statement_node* block) {
+    function_node* node = malloc(sizeof(function_node));
+    node->base.type = STA_FUNC;
+    node->base.next = NULL;
+    node->name_token = name;
+    node->params = params;
+    node->block = block;
+
+    return (ast_statement_node*)node;
+}
+
+ast_statement_node* create_getter_node(token_t name, ast_statement_node* block) {
+    getter_node* node = malloc(sizeof(getter_node));
+    node->base.type = STA_GETTER;
+    node->base.next = NULL;
+    node->name_token = name;
+    node->block = block;
+
+    return (ast_statement_node*)node;
+}
+
+ast_statement_node* create_setter_node(token_t name, local_id_node* param, ast_statement_node* block) {
+    setter_node* node = malloc(sizeof(setter_node));
+    node->base.type = STA_SETTER;
+    node->base.next = NULL;
+    node->name_token = name;
+    node->param = param;
+    node->block = block;
+
+    return (ast_statement_node*)node;
+}
+
+ast_statement_node* create_expression_statement_node(ast_node* exp) {
+    expression_statement_node* node = malloc(sizeof(expression_statement_node));
+    node->base.type = STA_EXPRESSION_STATEMENT;
+    node->base.next = NULL;
+    node->exp = exp;
+
+    return (ast_statement_node*)node;
+}
+
+ast_statement_node* create_block_node(ast_statement_node* list) {
+    block_node* node = malloc(sizeof(block_node));
+    node->base.type = STA_BLOCK;
+    node->base.next = NULL;
+    node->statement_list = list;
+
+    return (ast_statement_node*)node;
+}
+
+
+
+// --- Other functions ---
+
+ast_param_node* create_param_node(local_id_node* id) {
+    ast_param_node* node = malloc(sizeof(ast_param_node));
+    node->id = id;
+    node->next = NULL;
+
+    return node;
+}
+
+ast_argument_node* create_argument_node(ast_node* exp) {
+    ast_argument_node* node = malloc(sizeof(ast_argument_node));
+    node->exp = exp;
+    node->next = NULL;
+
+    return node;
+}
+
 
 
 // Free functions
@@ -152,13 +254,6 @@ void free_ast_statement(ast_statement_node* sta) {
         case STA_PROGRAM: {
             program_node* prog = (program_node*)sta;
             free_ast_statement(prog->start);
-            break;
-        }
-
-        case STA_ASSIGNMENT: {
-            assignment_node* assign = (assignment_node*)sta;
-            free_ast_expression((ast_node*)assign->id_node);
-            free_ast_expression(assign->exp);
             break;
         }
 
@@ -186,6 +281,48 @@ void free_ast_statement(ast_statement_node* sta) {
         case STA_VAR: {
             var_node* var_n = (var_node*)sta;
             free_ast_expression((ast_node*)var_n->id_node);
+            break;
+        }
+
+        case STA_CLASS: {
+            class_node* class_n = (class_node*)sta;
+            raw_token_dispose(class_n->name_token.rt);
+            free_ast_statement(class_n->block);
+            break;
+        }
+
+        case STA_FUNC: {
+            function_node* func_n = (function_node*)sta;
+            raw_token_dispose(func_n->name_token.rt);
+            free_param_list(func_n->params);
+            free_ast_statement(func_n->block);
+            break;
+        }
+
+        case STA_GETTER: {
+            getter_node* get_n = (getter_node*)sta;
+            raw_token_dispose(get_n->name_token.rt);
+            free_ast_statement(get_n->block);
+            break;
+        }
+
+        case STA_SETTER: {
+            setter_node* set_n = (setter_node*)sta;
+            raw_token_dispose(set_n->name_token.rt);
+            free_ast_expression((ast_node*)set_n->param);
+            free_ast_statement(set_n->block);
+            break;
+        }
+
+        case STA_EXPRESSION_STATEMENT: {
+            expression_statement_node* exp_sta = (expression_statement_node*)sta;
+            free_ast_expression(exp_sta->exp);
+            break;
+        }
+
+        case STA_BLOCK: {
+            block_node* block_n = (block_node*)sta;
+            free_ast_statement(block_n->statement_list);
             break;
         }
     }
@@ -226,6 +363,12 @@ void free_ast_expression(ast_node* exp) {
             break;
         }
 
+        case EXP_GLOBAL_ID: {
+            global_id_node* id = (global_id_node*)exp;
+            raw_token_dispose(id->token.rt);
+            break;
+        }
+
         case EXP_BOOL: {
             bool_node* bool_n = (bool_node*)exp;
             raw_token_dispose(bool_n->token.rt);
@@ -243,9 +386,42 @@ void free_ast_expression(ast_node* exp) {
             raw_token_dispose(type_n->token.rt);
             break;
         }
+
+        case EXP_FUNC_CALL: {
+            function_call_node* call_n = (function_call_node*)exp;
+            free_ast_expression((ast_node*)call_n->id_node);
+            free_argument_list(call_n->args_head);
+            break;
+        }
+
+        case EXP_STRING: {
+            string_node* str_n = (string_node*)exp;
+            raw_token_dispose(str_n->token.rt);
+            break;
+        }
+
+        case EXP_IFJ_CALL: {
+            ifj_call_node* call_n = (ifj_call_node*)exp;
+            raw_token_dispose(call_n->func_name_token.rt);
+            free_argument_list(call_n->args_head);
+        }
     }
 
     free(exp);
+}
+
+void free_param_list(ast_param_node* param) {
+    if (!param) return;
+    free_param_list(param->next);
+    free_ast_expression((ast_node*)param->id);
+    free(param);
+}
+
+void free_argument_list(ast_argument_node* args) {
+    if (!args) return;
+    free_argument_list(args->next);
+    free_ast_expression(args->exp);
+    free(args);
 }
 
 
@@ -258,14 +434,6 @@ void print_ast_statement(ast_statement_node* sta, int level) {
         case STA_PROGRAM: {
             printf("Program:\n");
             print_ast_statement(((program_node*)sta)->start, level + 1);
-            break;
-        }
-
-        case STA_ASSIGNMENT: {
-            assignment_node* assign = (assignment_node*)sta;
-            printf("Assignment (=):\n");
-            print_ast_expression((ast_node*)assign->id_node, level + 1);
-            print_ast_expression(assign->exp, level + 1);
             break;
         }
 
@@ -316,6 +484,68 @@ void print_ast_statement(ast_statement_node* sta, int level) {
             print_ast_expression((ast_node*)var_n->id_node, level + 1);
             break;
         }
+
+        case STA_CLASS: {
+            class_node* class_n = (class_node*)sta;
+            printf("Class (%s):\n", class_n->name_token.rt->str);
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Block:\n");
+            print_ast_statement(class_n->block, level + 2);
+            break;
+        }
+
+        case STA_FUNC: {
+            function_node* func_n = (function_node*)sta;
+            printf("Function (%s):\n", func_n->name_token.rt->str);
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Params:\n");
+            print_param_list(func_n->params, level + 2);
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Block:\n");
+            print_ast_statement(func_n->block, level + 2);
+            break;
+        }
+
+        case STA_GETTER: {
+            getter_node* get_n = (getter_node*)sta;
+            printf("Getter (%s):\n", get_n->name_token.rt->str);
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Block:\n");
+            print_ast_statement(get_n->block, level + 2);
+            break;
+        }
+
+        case STA_SETTER: {
+            setter_node* set_n = (setter_node*)sta;
+            printf("Setter (%s):\n", set_n->name_token.rt->str);
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Param:\n");
+            print_ast_expression((ast_node*)set_n->param, level + 2);
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Block:\n");
+            print_ast_statement(set_n->block, level + 2);
+            break;
+        }
+
+        case STA_EXPRESSION_STATEMENT: {
+            expression_statement_node* exp_sta = (expression_statement_node*)sta;
+            printf("ExpressionStatement:\n");
+            print_ast_expression(exp_sta->exp, level + 1);
+            break;
+        }
+
+        case STA_BLOCK: {
+            block_node* block_n = (block_node*)sta;
+            printf("Block:\n");
+            print_ast_statement(block_n->statement_list, level + 1);
+            break;
+        }
     }
     
     print_ast_statement(sta->next, level);
@@ -355,6 +585,12 @@ void print_ast_expression(ast_node* exp, int level) {
             break;
         }
 
+        case EXP_GLOBAL_ID: {
+            global_id_node* id = (global_id_node*)exp;
+            printf("GlobalVar (%s)\n", id->token.rt->str);
+            break;
+        }
+
         case EXP_BOOL: {
             bool_node* bool_n = (bool_node*)exp;
             printf("Bool (%s)\n", bool_n->value ? "true" : "false");
@@ -371,7 +607,49 @@ void print_ast_expression(ast_node* exp, int level) {
             printf("Type (%s)\n", type_n->token.rt->str);
             break;
         }
+
+        case EXP_FUNC_CALL: {
+            function_call_node* call_n = (function_call_node*)exp;
+            printf("FunctionCall:\n");
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Name:\n");
+            print_ast_expression((ast_node*)call_n->id_node, level + 2);
+
+            for (int i = 0; i < level+1; i++) printf("  "); // print formating
+            printf("Arguments:\n");
+            print_argument_list(call_n->args_head, level + 2);
+            break;
+        }
+
+        case EXP_STRING: {
+            string_node* str_n = (string_node*)exp;
+            printf("String (\"%s\")\n", str_n->token.rt->str);
+            break;
+        }
+
+        case EXP_IFJ_CALL: {
+            ifj_call_node* call_n = (ifj_call_node*)exp;
+            printf("IfjFunc (Ifj.%s):\n", call_n->func_name_token.rt->str);
+
+            for (int i = 0; i < level+1; i++) printf(" "); // print formating
+            printf("Arguments:\n");
+            print_argument_list(call_n->args_head, level + 2);
+            break;
+        }
     }
+}
+
+void print_param_list(ast_param_node* param, int level) {
+    if (!param) return;
+    print_ast_expression((ast_node*)param->id, level);
+    print_param_list(param->next, level);
+}
+
+void print_argument_list(ast_argument_node* args, int level) {
+    if (!args) return;
+    print_ast_expression(args->exp, level);
+    print_argument_list(args->next, level);
 }
 
 

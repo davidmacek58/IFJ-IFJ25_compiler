@@ -17,6 +17,7 @@
 typedef enum {
     PR_NONE,
     PR_PAR,
+    PR_ASSIGN,
     PR_OR,
     PR_AND,
     PR_EQ,
@@ -26,7 +27,13 @@ typedef enum {
     PR_UNARY
 } precedence;
 
-ast_node* parse_expression(parser* p, bool is_terminating_paren);
+typedef enum {
+    LOC_GENERAL,
+    LOC_CONDITION,
+    LOC_ARGUMENT
+} expression_location;
+
+ast_node* parse_expression(parser* p, expression_location loc);
 
 #endif // EXPRESSION_PARSER_H
 

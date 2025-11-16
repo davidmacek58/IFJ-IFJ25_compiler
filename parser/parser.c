@@ -19,10 +19,15 @@
 static ast_statement_node* parse_statement_list(parser* p, token_type end_token);
 static ast_statement_node* parse_statement(parser* p);
 static ast_statement_node* parse_if_statement(parser* p);
-static ast_statement_node* parse_assignment_statement(parser* p);
 static ast_statement_node* parse_return_statement(parser* p);
 static ast_statement_node* parse_while_statement(parser* p);
 static ast_statement_node* parse_var_statement(parser* p);
+static ast_statement_node* parse_class_statement(parser* p);
+static ast_statement_node* parse_static(parser* p);
+static ast_statement_node* parse_expression_statement(parser* p);
+static ast_statement_node* parse_block_statement(parser* p);
+
+static ast_param_node* parse_parameter_list(parser* p);
 
 // Helpful functions
 void syntax_error(parser* p, const char* err_msg) {
@@ -98,15 +103,20 @@ static ast_statement_node* parse_statement(parser* p) {
         case TT_KW_return:
             return parse_return_statement(p);
 
-        case TT_LOCAL_ID:
-            // TODO: check for functions
-            return parse_assignment_statement(p);
-
         case TT_KW_while:
             return parse_while_statement(p);
 
         case TT_KW_var:
             return parse_var_statement(p);
+        
+        case TT_KW_class:
+            return parse_class_statement(p);
+
+        case TT_KW_static:
+            return  parse_static(p);
+
+        case TT_L_CURLY_BR:
+            return parse_block_statement(p);
 
         case TT_EOL:
             // ! maybe not needed, test
@@ -114,15 +124,14 @@ static ast_statement_node* parse_statement(parser* p) {
             return NULL;
 
         default:
-            syntax_error(p, "Unknown token");
-            return NULL;
+            return parse_expression_statement(p);
     }
 }
 
 static ast_statement_node* parse_if_statement(parser* p) {
     process_token(p, TT_KW_if);
     process_token(p, TT_LPAR);
-    ast_node* condition = parse_expression(p, true);
+    ast_node* condition = parse_expression(p, LOC_CONDITION);
     process_token(p, TT_RPAR); // TODO: EOL between ) and { ???
     process_token(p, TT_L_CURLY_BR);
 
@@ -141,32 +150,15 @@ static ast_statement_node* parse_if_statement(parser* p) {
     return create_if_node(condition, true_branch, false_branch);
 }
 
-static ast_statement_node* parse_assignment_statement(parser* p) {
-    token_t id_token = p->curr_token;
-    p->curr_token.rt = NULL;
-    process_token(p, TT_LOCAL_ID);
-    local_id_node* id_node = (local_id_node*)create_local_id_node(id_token);
-    process_token(p, TT_ASSIGN);
-    ast_node* exp = parse_expression(p, false);
-
-    if (p->curr_token.type == TT_EOL) { // TODO: merge into function
-        process_token(p, TT_EOL);
-    } else if (p->curr_token.type != TT_END_OF_FILE) {
-        syntax_error(p, "Expected EOL or EOF after assignment statement");
-    }
-
-    return create_assignment_node(id_node, exp);
-}
-
 static ast_statement_node* parse_return_statement(parser* p) {
     process_token(p, TT_KW_return);
     ast_node* expr = NULL;
 
     if (p->curr_token.type != TT_EOL && p->curr_token.type != TT_END_OF_FILE) {
-        expr = parse_expression(p, false);
+        expr = parse_expression(p, LOC_GENERAL);
     }
     
-    if (p->curr_token.type == TT_EOL) { // TODO: merge into function
+    if (p->curr_token.type == TT_EOL) {
         process_token(p, TT_EOL);
     } else if (p->curr_token.type != TT_END_OF_FILE) {
         syntax_error(p, "Expected EOL or EOF after return statement");
@@ -178,7 +170,7 @@ static ast_statement_node* parse_return_statement(parser* p) {
 static ast_statement_node* parse_while_statement(parser* p) {
     process_token(p, TT_KW_while);
     process_token(p, TT_LPAR);
-    ast_node* condition = parse_expression(p, true);
+    ast_node* condition = parse_expression(p, LOC_CONDITION);
 
     if (p->error_flag) {
         free_ast_expression(condition);
@@ -218,6 +210,170 @@ static ast_statement_node* parse_var_statement(parser* p) {
     }
 
     return create_var_node(id_node);
+}
+
+static ast_statement_node* parse_class_statement(parser* p) {
+    process_token(p, TT_KW_class);
+    token_t name_token = p->curr_token;
+
+    if (p->curr_token.type == TT_LOCAL_ID) {
+        p->curr_token.rt = NULL;
+        next_token(p);
+    } else {
+        syntax_error(p, "Expected class name after 'class'"); //! ERR
+        return NULL;
+    }
+
+    process_token(p, TT_L_CURLY_BR);
+    ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+    process_token(p, TT_R_CURLY_BR);
+
+    return create_class_node(name_token, block);
+}
+
+static ast_statement_node* parse_static(parser* p) {
+    process_token(p, TT_KW_static);
+
+    if (p->curr_token.type != TT_LOCAL_ID) {
+        syntax_error(p, "Expected identifier after 'static'");
+        return NULL;
+    }
+
+    token_t name_token = p->curr_token;
+    p->curr_token.rt = NULL;
+    next_token(p);
+
+    switch (p->curr_token.type) {
+        case TT_LPAR: {
+            ast_param_node* params = parse_parameter_list(p);
+
+            if (p->error_flag) {
+                raw_token_dispose(name_token.rt);
+                return NULL;
+            }
+
+            process_token(p, TT_L_CURLY_BR);
+            ast_statement_node* body = parse_statement_list(p, TT_R_CURLY_BR);
+            process_token(p, TT_R_CURLY_BR);
+
+            return create_function_node(name_token, params, body);
+        }
+
+        case TT_L_CURLY_BR: {
+            process_token(p, TT_L_CURLY_BR);
+            ast_statement_node* body = parse_statement_list(p, TT_R_CURLY_BR);
+            process_token(p, TT_R_CURLY_BR);
+
+            return create_getter_node(name_token, body);
+        }
+
+        case TT_ASSIGN: {
+            next_token(p);
+            process_token(p, TT_LPAR);
+
+            if (p->curr_token.type != TT_LOCAL_ID) {
+                syntax_error(p, "Expected single parameter name for setter"); //! ERR
+                raw_token_dispose(name_token.rt);
+                return NULL;
+            }
+
+            token_t param_token = p->curr_token;
+            p->curr_token.rt = NULL;
+            next_token(p);
+            local_id_node* param_node = (local_id_node*)create_local_id_node(param_token);
+            process_token(p, TT_RPAR);
+            process_token(p, TT_L_CURLY_BR);
+            ast_statement_node* body = parse_statement_list(p, TT_R_CURLY_BR);
+            process_token(p, TT_R_CURLY_BR);
+
+            return create_setter_node(name_token, param_node, body);
+        }
+
+        default: {
+            syntax_error(p, "Invalid syntax after static KW (expected '(', '{', or '=')"); //! ERR
+            raw_token_dispose(name_token.rt);
+            return NULL;
+        }
+    }
+}
+
+static ast_statement_node* parse_expression_statement(parser* p) {
+    ast_node* exp = parse_expression(p, LOC_GENERAL);
+
+    if (p->error_flag) {
+        free_ast_expression(exp);
+        return NULL;
+    }
+
+    if (p->curr_token.type == TT_EOL) {
+        process_token(p, TT_EOL);
+    } else if (p->curr_token.type != TT_END_OF_FILE) {
+        syntax_error(p, "Expected EOL or EOF after expression statement"); //! ERR
+        free_ast_expression(exp);
+        return NULL;
+    }
+
+    return create_expression_statement_node(exp);
+}
+
+static ast_statement_node* parse_block_statement(parser* p) {
+    process_token(p, TT_L_CURLY_BR);
+    ast_statement_node* list = parse_statement_list(p, TT_R_CURLY_BR);
+    process_token(p, TT_R_CURLY_BR);
+
+    return create_block_node(list);
+}
+
+
+
+
+
+// --- Other functions ---
+
+static ast_param_node* parse_parameter_list(parser* p) {
+    process_token(p, TT_LPAR);
+    ast_param_node* head = NULL;
+    ast_param_node* current = NULL;
+
+    if (p->curr_token.type == TT_RPAR) {
+        next_token(p);
+        return NULL;
+    }
+
+    if (p->curr_token.type != TT_LOCAL_ID) {
+        syntax_error(p, "Expected parameter name"); //! ERR
+        return NULL;
+    }
+
+    token_t param_token = p->curr_token;
+    p->curr_token.rt = NULL;
+    next_token(p);
+
+    local_id_node* param_id = (local_id_node*)create_local_id_node(param_token);
+    ast_param_node* new_param = create_param_node(param_id);
+    head = current = new_param;
+
+    while (p->curr_token.type == TT_COMMA) {
+        next_token(p);
+
+        if (p->curr_token.type != TT_LOCAL_ID) {
+            syntax_error(p, "Expected parameter name after comma"); //! ERR
+            free_param_list(head);
+            return NULL;
+        }
+
+        param_token = p->curr_token;
+        p->curr_token.rt = NULL;
+        next_token(p);
+
+        param_id = (local_id_node*)create_local_id_node(param_token);
+        new_param = create_param_node(param_id);
+        current->next = new_param;
+        current = new_param;
+    }
+
+    process_token(p, TT_RPAR);
+    return head;
 }
 
 
@@ -260,7 +416,7 @@ void parser_dispose(parser* p) {
 ast_statement_node* parse(parser* p) {
     if (p->error_flag) return NULL;
 
-    /* // Lexical error 1 rn
+    // Lexical error 1 rn
     // Check for important first line
     if (p->curr_token.type == TT_KW_import) {
         next_token(p);
@@ -300,7 +456,7 @@ ast_statement_node* parse(parser* p) {
         syntax_error(p, "Expected End of Line after import header"); //! ERR
         return NULL;
     }
-    */
+    
 
     ast_statement_node* root = create_program_node();
 
