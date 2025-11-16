@@ -6,6 +6,7 @@
 # compiler and flags
 CC = gcc
 CFLAGS = -std=c99 -Wall -Wextra
+CFLAGS += -g
 # CFLAGS += -I
 CFLAGS += -Iparser
 CFLAGS += -Iscanner

@@ -404,6 +404,7 @@ void free_ast_expression(ast_node* exp) {
             ifj_call_node* call_n = (ifj_call_node*)exp;
             raw_token_dispose(call_n->func_name_token.rt);
             free_argument_list(call_n->args_head);
+            break;
         }
     }
 
