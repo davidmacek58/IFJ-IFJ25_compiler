@@ -225,6 +225,65 @@ int test(char* inputs[], char* results[], int types[],int max_passed)
     return max_passed-total_errors;
 }
 
+int test1(char* inputs[], char* results[], int types[],int max_passed)
+{
+    int total_errors=0;
+    token_t token;
+    for(int i=0;i<max_passed;i++)
+    {
+        if(i==11)
+        {
+            int x=1;
+        }
+        reader* reader=reader_init(string_as_file(inputs[i]));
+
+        int err_code = get_token(&token,reader);
+    
+        if(err_code && types[i]== TT_INVALID)
+        {
+            
+            reader_dispose(reader);
+            continue;
+        }
+        else if(err_code ||token.type!=types[i] || strcmp(token.rt->str,results[i])!=0)
+        {
+            printf("%d. test case: %d\n",i+1,i+1);
+            if(types[i]==TT_INVALID) printf("Err_code: %d, expected: 1\n",err_code);
+            else printf("Err_code: %d, expected: 0\n",err_code);
+            printf("output type: ");
+            print_token_type(token.type);
+            printf("\n"); 
+            printf("expected type:  ");
+            print_token_type(types[i]);
+            printf("\n");
+            printf("expected string: %s\n",results[i]);
+            if(!token.rt || !token.rt->str)printf("output string: \\0 \n");
+            else printf("output string: %s\n",token.rt->str);
+            printf("NOT PASSED!!\n\n");
+            total_errors++;
+        }
+        printf("in : %s\n",token.rt->str);
+        printf("out: %s\n",results[i]);
+        raw_token_dispose(token.rt);
+        //EOF
+        err_code==get_token(&token,reader);
+        if(err_code ||token.type!=TT_END_OF_FILE)
+        {
+            printf("%d. test error\n",i+1);
+            printf("Err_code: %d, expected: 0\n",err_code);
+            print_token_type(token.type);
+            printf("expected:  EOF\n\n");
+            
+        }
+        raw_token_dispose(token.rt);
+
+        reader_dispose(reader);
+    }
+    printf("PASSED : %d/%d\n",max_passed-total_errors,max_passed);
+    printf("----------------------------------\n\n");
+    return max_passed-total_errors;
+}
+
 int complex_test(char* input,char* results[],int types[])
 {
     int total_errors=0;
@@ -330,7 +389,7 @@ int main()
 
     printf("MULTI LINE STRING test:\n");
     printf("----------------------------------\n");
-    int mstring_test_cases=10;
+    int mstring_test_cases=11;
     char* mstring_inputs[] ={"\"\"\"pes\"\"\"",
                              "\"\"\"p\ne\ns\"\"\"",
                              "\"\"\"   \t\nab\n\"\"\"",
@@ -340,10 +399,11 @@ int main()
                              "\"\"\"cauvec \\\"cauvec\\\" \"\"\"",
                              "\"\"\"   \n\t  \n\"\"\"",
                              "\"\"\"A\nB\nC\"\"\"",
+                             "\"\"\"A\n\thoj s\\x22\"vete\n\"\"\"",
                              "\"\"\"A\nB" //invalid
                             };
-    char* mstring_results[]={"pes","p\ne\ns","ab","a\nb\n   \t","a\nb","A \\n B\\x22","cauvec \\\"cauvec\\\" ","\t  ","A\nB\nC",""};
-    int mstring_types[] = {TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_INVALID};
+    char* mstring_results[]={"pes","p\ne\ns","ab","a\nb\n   \t","a\nb","A \\n B\\x22","cauvec \\\"cauvec\\\" ","\t  ","A\nB\nC","A\n\thoj s\\x22\"vete",""};
+    int mstring_types[] = {TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_MULTI_LINE_STRING,TT_INVALID};
     int mstring_passed=test(mstring_inputs,mstring_results,mstring_types,mstring_test_cases);
 
     printf("UINT,HEX,FLOAT test:\n");
