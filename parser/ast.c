@@ -370,19 +370,19 @@ void free_ast_expression(ast_node* exp) {
         }
 
         case EXP_BOOL: {
-            bool_node* bool_n = (bool_node*)exp;
+            bool_node* bool_n = (bool_node*)exp; // prob
             raw_token_dispose(bool_n->token.rt);
             break;
         }
 
         case EXP_NULL: {
-            null_node* null_n = (null_node*)exp;
+            null_node* null_n = (null_node*)exp; // prob
             raw_token_dispose(null_n->token.rt);
             break;
         }
 
         case EXP_TYPE: {
-            type_node* type_n = (type_node*)exp;
+            type_node* type_n = (type_node*)exp; // prob
             raw_token_dispose(type_n->token.rt);
             break;
         }

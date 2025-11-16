@@ -11,11 +11,14 @@
 #include "scanner.h"
 #include "ast.h"
 
+#include <stdbool.h>
+
 typedef struct parser {
     token_t prev_token;
     token_t curr_token;
     reader* reader;
     int error_flag;
+    bool in_func;
 } parser;
 
 /**

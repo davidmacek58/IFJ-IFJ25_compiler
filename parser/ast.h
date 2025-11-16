@@ -7,19 +7,8 @@
 
 
 /*
-* Missing tokens:
-* TT_KW_Ifj - partly in progress
-* TT_KW_import - in progress
-* TT_KW_for - in progress
-* TT_IFJ_FUNCTION ?? no token
-*
 * TODO
-* Import line as first line - in progress
-* class Program on start
-* {} on different line than statement
-* blocks support
-* class mandatory
-* inner function declaration prohibited
+* Errors
 */
 
 

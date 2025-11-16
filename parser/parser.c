@@ -113,6 +113,10 @@ static ast_statement_node* parse_statement(parser* p) {
             return parse_class_statement(p);
 
         case TT_KW_static:
+            if (p->in_func) {
+                syntax_error(p, "Nested functions (static) are not allowed");
+                return NULL;
+            }
             return  parse_static(p);
 
         case TT_L_CURLY_BR:
@@ -243,28 +247,32 @@ static ast_statement_node* parse_static(parser* p) {
     p->curr_token.rt = NULL;
     next_token(p);
 
+    bool previous_state = p->in_func;
+    p->in_func = true;
+    ast_statement_node* created_node = NULL;
+
     switch (p->curr_token.type) {
         case TT_LPAR: {
             ast_param_node* params = parse_parameter_list(p);
 
             if (p->error_flag) {
                 raw_token_dispose(name_token.rt);
-                return NULL;
+            } else {
+                process_token(p, TT_L_CURLY_BR);
+                ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+                process_token(p, TT_R_CURLY_BR);
+                created_node = create_function_node(name_token, params, block);
             }
-
-            process_token(p, TT_L_CURLY_BR);
-            ast_statement_node* body = parse_statement_list(p, TT_R_CURLY_BR);
-            process_token(p, TT_R_CURLY_BR);
-
-            return create_function_node(name_token, params, body);
+            break;
         }
 
         case TT_L_CURLY_BR: {
             process_token(p, TT_L_CURLY_BR);
-            ast_statement_node* body = parse_statement_list(p, TT_R_CURLY_BR);
+            ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
             process_token(p, TT_R_CURLY_BR);
 
-            return create_getter_node(name_token, body);
+            created_node = create_getter_node(name_token, block);
+            break;
         }
 
         case TT_ASSIGN: {
@@ -274,27 +282,30 @@ static ast_statement_node* parse_static(parser* p) {
             if (p->curr_token.type != TT_LOCAL_ID) {
                 syntax_error(p, "Expected single parameter name for setter"); //! ERR
                 raw_token_dispose(name_token.rt);
-                return NULL;
+            } else {
+                token_t param_token = p->curr_token;
+                p->curr_token.rt = NULL;
+                next_token(p);
+                local_id_node* param_node = (local_id_node*)create_local_id_node(param_token);
+
+                process_token(p, TT_RPAR);
+                process_token(p, TT_L_CURLY_BR);
+                ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+                process_token(p, TT_R_CURLY_BR);
+
+                created_node = create_setter_node(name_token, param_node, block);
             }
-
-            token_t param_token = p->curr_token;
-            p->curr_token.rt = NULL;
-            next_token(p);
-            local_id_node* param_node = (local_id_node*)create_local_id_node(param_token);
-            process_token(p, TT_RPAR);
-            process_token(p, TT_L_CURLY_BR);
-            ast_statement_node* body = parse_statement_list(p, TT_R_CURLY_BR);
-            process_token(p, TT_R_CURLY_BR);
-
-            return create_setter_node(name_token, param_node, body);
+            break;
         }
 
         default: {
             syntax_error(p, "Invalid syntax after static KW (expected '(', '{', or '=')"); //! ERR
             raw_token_dispose(name_token.rt);
-            return NULL;
         }
     }
+
+    p->in_func = previous_state;
+    return created_node;
 }
 
 static ast_statement_node* parse_expression_statement(parser* p) {
@@ -385,6 +396,7 @@ parser* parser_init(reader* r) {
 
     p->reader = r;
     p->error_flag = 0;
+    p->in_func = false;
     p->curr_token.rt = NULL;
     p->prev_token.rt = NULL;
 
@@ -460,11 +472,46 @@ ast_statement_node* parse(parser* p) {
 
     ast_statement_node* root = create_program_node();
 
-    ((program_node*)root)->start = parse_statement_list(p, TT_END_OF_FILE);
+
+    ast_statement_node* main_statement = parse_statement(p);
+
+    if (p->error_flag) {
+        free_ast_statement(main_statement);
+        free_ast_statement(root);
+        return NULL;
+    }
+
+    if (main_statement == NULL) {
+        syntax_error(p, "Expected 'class Program' after import header, found empty file.");
+        free_ast_statement(root);
+        return NULL;
+    }
+
+    if (main_statement->type != STA_CLASS) {
+        syntax_error(p, "Expected 'class Program' after import header");
+        free_ast_statement(main_statement);
+        free_ast_statement(root);
+        return NULL;
+    }
+
+    class_node* main_class = (class_node*)main_statement;
+    if (strcmp(main_class->name_token.rt->str, "Program") != 0) {
+        syntax_error(p, "The main class must be named 'Program'");
+        free_ast_statement(main_statement);
+        free_ast_statement(root);
+        return NULL;
+    }
+
+    ((program_node*)root)->start = main_statement;
+
 
     if (p->error_flag) {
         free_ast_statement(root);
         return NULL;
+    }
+
+    while (p->curr_token.type == TT_EOL) {
+        next_token(p);
     }
 
     if (p->curr_token.type != TT_END_OF_FILE) {

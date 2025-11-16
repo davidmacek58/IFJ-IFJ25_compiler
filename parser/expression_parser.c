@@ -49,7 +49,7 @@ static bool is_unary(token_t* token) {
     return token->type == TT_NOT;
 }
 
-static bool is_end(parser* p, expression_location loc) {
+static bool is_end(parser* p) {
     token_type type = p->curr_token.type;
 
     switch (type) {
@@ -177,7 +177,7 @@ ast_node* parse_expression(parser* p, expression_location loc) {
     ast_node* result = NULL;
     int paren_depth = 0;
 
-    while (!is_end(p, loc)) {
+    while (!is_end(p)) {
         token_t curr_token = p->curr_token;
 
         if (paren_depth == 0) {
@@ -198,7 +198,7 @@ ast_node* parse_expression(parser* p, expression_location loc) {
             curr_token.type == TT_MULTI_LINE_STRING
         ) {
             ast_node* new_node = NULL;
-            p->curr_token.rt = NULL;
+            
 
             if (curr_token.type == TT_UINT || curr_token.type == TT_FLOAT || curr_token.type == TT_HEX_UINT) {
                 new_node = create_number_node(curr_token);
@@ -213,6 +213,8 @@ ast_node* parse_expression(parser* p, expression_location loc) {
             } else {
                 new_node = create_type_node(curr_token);
             }
+
+            p->curr_token.rt = NULL;
 
             stack_push(exp_stack, new_node);
             next_token(p);
@@ -277,6 +279,7 @@ ast_node* parse_expression(parser* p, expression_location loc) {
         } else if (curr_token.type == TT_LPAR) {
             token_t* op_copy = malloc(sizeof(token_t));
             *op_copy = curr_token;
+            //op_copy->rt = NULL;
 
             p->curr_token.rt = NULL;
 
