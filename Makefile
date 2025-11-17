@@ -111,6 +111,13 @@ clean:
 	rm -f odevzdani/*.h
 	rm -f odevzdani/*.o
 
+zip: 
+	rm -f *.zip
+	make clean
+	make pack
+	cd odevzdani && zip -r ../xmacekd00.zip .
+	make clean
+
 
 # pro nefanoušky makefile je zde tutorial jak přidat další položku
 # mezi .o files je potřeba přidat daný .o soubor stejným způsobem, jako tam jsou ty předchozí
