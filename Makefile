@@ -65,6 +65,15 @@ $(BUILD_DIR)/parser_stack.o: parser/parser_stack.c parser/parser_stack.h | $(BUI
 $(BUILD_DIR)/expression_parser.o: parser/expression_parser.c parser/expression_parser.h parser/parser.h parser/ast.h parser/parser_stack.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+pack:
+	cp -r symtable/* odevzdani
+	cp -r semantic-analyzer/* odevzdani
+	cp -r scanner/* odevzdani
+	cp -r parser/* odevzdani
+	cp -r generator/* odevzdani
+	rm odevzdani/README.md
+	rm odevzdani/scanner_tests.c
+	rm odevzdani/symtable_tests.c
 
 # tests
 # zkusil jsem přepsat i ty testy, co jsi tam Davide měl, ale nemám to jak otestovat
@@ -98,6 +107,9 @@ clean:
 	rm -f $(TARGET) $(TEST_TARGET)
 	rm -rf $(BUILD_DIR)
 	rm -f $(TARGET) $(SYMTABLE_TEST_TARGET)
+	rm -f odevzdani/*.c
+	rm -f odevzdani/*.h
+	rm -f odevzdani/*.o
 
 
 # pro nefanoušky makefile je zde tutorial jak přidat další položku
