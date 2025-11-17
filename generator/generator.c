@@ -21,12 +21,21 @@ static void gen_return(return_node_ext* node);
 static void gen_if_elseif_else(if_elseif_else_node_ext* node);
 static void gen_block_oneline(block_oneline_node_ext* node);
 
+static void gen_while(while_node_ext* node);
+static void gen_var_decl(var_decl_node_ext* node);
+static void gen_function(function_node_ext* node);
+static void gen_getter(getter_node_ext* node);
+static void gen_setter(setter_node_ext* node);
+
 static char* gen_binary_op(binary_op_node_ext* node);
 static char* gen_number(number_node_ext* node);
 static char* gen_local_id(local_id_node_ext* node);
-static char* gen_bool_literal(bool_node_ext* node);
+static char* gen_bool(bool_node_ext* node);
+static char* gen_null(null_node_ext* node);
+static char* gen_type(type_node_ext* node);
 static char* gen_unary_op(unary_op_node_ext* node);
 static char* gen_paren(paren_node_ext* node);
+
 
 
 /*
@@ -117,6 +126,12 @@ static void generate_statement(ast_statement_node_ext* node){
             return;
         case STA_PROGRAM:
             break;
+        case STA_WHILE:
+            gen_while((while_node_ext*) node);
+            return;
+        case STA_VAR:
+            gen_var_decl((var_decl_node_ext*) node);
+            return;
         default:
             return;
     }
@@ -132,11 +147,17 @@ static char* generate_expression(ast_node_ext* exp){
         case EXP_LOCAL_ID:
             return gen_local_id((local_id_node_ext*) exp);
         case EXP_BOOL:
-            return gen_bool_literal((bool_node_ext*) exp);
+            return gen_bool((bool_node_ext*) exp);
+        case EXP_NULL:
+            return gen_null((null_node_ext*) exp);
         case EXP_UNARY_OP:
             return gen_unary_op((unary_op_node_ext*) exp);
         case EXP_PAREN:
             return gen_paren((paren_node_ext*) exp);
+        case EXP_TYPE:
+            print_error(99);
+            exit(99);
+
         default:
             return NULL;
     }
@@ -385,6 +406,49 @@ static void gen_return(return_node_ext* node){
 
 }
 
+static void gen_var_decl(var_decl_node_ext* node){
+    if(node == NULL || node->type->sym_entry == NULL || node->id_node == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    char* name = node->id_node->sym_entry->name;
+    char* prefix;
+
+    switch(node->id_node->sym_entry->item_type){
+        case ST_GLOBAL_VAR:
+            prefix = "GF@";
+            break;
+        case ST_LOCAL_VAR:
+        case ST_FUNCT_PARAM:
+            prefix = "LF@";
+            break;
+        default:
+            prefix = "GF@";
+            break;
+    }
+
+    size_t len = strlen(prefix) + strlen(name) + 1;
+    char* varname = malloc(len);
+
+    if(!varname){
+        print_error(99);
+        exit(99);
+    }
+
+    strcpy(varname, prefix);
+    strcat(varname, name);
+    
+    struct operand op[1];
+    op[0].type = VAR;
+    op[0].value = varname;
+
+    print_instruction("DEFVAR", 1, op);
+
+    free(varname);
+    return;
+}
+
 static void gen_block_oneline(block_oneline_node_ext* node){
     if(node == NULL || node->expr == NULL){
         print_error(99);
@@ -593,7 +657,7 @@ static char* gen_local_id(local_id_node_ext* node){
 }
 
 //Function which takes bool literal node and generates bool@ expression, ready for ifjcode output
-static char* gen_bool_literal(bool_node_ext* node){
+static char* gen_bool(bool_node_ext* node){
     if(node == NULL){
         return NULL;
     }
@@ -658,6 +722,20 @@ static char* gen_unary_op(unary_op_node_ext* node){
 
     free(operand);
     return result;
+}
+
+static char* gen_null(null_node_ext* node){
+    if(node == NULL){
+        print_error(99);
+        exit(99);
+    }
+    char *nil_return = malloc(8);
+    if(!nil_return){
+        print_error(99);
+        exit(99);
+    }
+    memcpy(nil_return, "nil@nil", 8);
+    return nil_return;
 }
 
 static char* gen_paren(paren_node_ext* node){
