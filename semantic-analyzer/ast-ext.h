@@ -45,7 +45,8 @@ typedef enum {
     STA_SETTER_EXT,
     STA_EXPRESSION_STATEMENT_EXT,
     STA_BLOCK_EXT,
-    STA_BLOCK_ONELINE_EXT            // oneline block
+    STA_BLOCK_ONELINE_EXT,           // oneline block
+    STA_ASSIGNMENT_EXT
 } sta_node_type_ext;
 
 
@@ -258,6 +259,12 @@ typedef struct block_oneline_node_ext {
     symtable_t symtab;
 } block_oneline_node_ext;
 
+typedef struct assignment_node_ext {
+    ast_statement_node_ext base;
+    local_id_node_ext* id_node;
+    ast_node_ext* expr;
+} assignment_node_ext;
+
 
 // --- Expression node creation functions ---
 ast_node_ext* create_number_node_ext(token_t token);
@@ -287,6 +294,7 @@ ast_statement_node_ext* create_setter_node_ext(token_t name_token, ast_param_nod
 ast_statement_node_ext* create_expression_statement_node_ext(ast_node_ext* exp);
 ast_statement_node_ext* create_block_node_ext(ast_statement_node_ext* list);
 ast_statement_node_ext* create_block_oneline_node_ext(ast_node_ext* expr);
+ast_statement_node_ext* create_assignment_node_ext(local_id_node_ext* id_node, ast_node_ext* expr);
 
 // --- Other node creation functions ---
 ast_param_node_ext* create_param_node_ext(local_id_node_ext* id);
