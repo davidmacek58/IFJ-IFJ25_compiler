@@ -9,7 +9,7 @@
 
 #include "instruction_table.h"
 #include "print_manager.h"
-#include "../semantic-analyzer/ast-ext.h"
+#include "../semantic-analyzer/ast_ext.h"
 #include "../symtable/symtable.h"
 
 
