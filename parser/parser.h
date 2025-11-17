@@ -17,7 +17,7 @@ typedef struct parser {
     token_t prev_token;
     token_t curr_token;
     reader* reader;
-    int error_flag;
+    int parser_err_code;
     bool in_func;
 } parser;
 
@@ -55,5 +55,6 @@ void next_token(parser* p);
 void process_token(parser* p, token_type expected_type);
 
 void syntax_error(parser* p, const char* err_msg);
+void* malloc_error(parser* p);
 
 #endif // PARSER_H

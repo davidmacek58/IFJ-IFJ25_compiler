@@ -15,6 +15,7 @@
 
 ast_node* create_number_node(token_t token) {
     number_node* node = malloc(sizeof(number_node));
+    if (!node) return NULL;
     node->base.type = EXP_NUMBER;
     node->token = token;
 
@@ -24,13 +25,12 @@ ast_node* create_number_node(token_t token) {
         node->value = strtod(token.rt->str, NULL);
     }
 
-    
-
     return (ast_node*)node;
 }
 
 ast_node* create_unary_op_node(token_t token, ast_node* exp) {
     unary_op_node* node = malloc(sizeof(unary_op_node));
+    if (!node) return NULL;
     node->base.type = EXP_UNARY_OP;
     node->token = token; // this stores the specific operation
     node->exp = exp;
@@ -40,6 +40,7 @@ ast_node* create_unary_op_node(token_t token, ast_node* exp) {
 
 ast_node* create_binary_op_node(token_t token, ast_node* left, ast_node* right) {
     binary_op_node* node = malloc(sizeof(binary_op_node));
+    if (!node) return NULL;
     node->base.type = EXP_BINARY_OP;
     node->token = token; // this stores the specific operation
     node->left = left;
@@ -50,6 +51,7 @@ ast_node* create_binary_op_node(token_t token, ast_node* left, ast_node* right) 
 
 ast_node* create_local_id_node(token_t token) {
     local_id_node* node = malloc(sizeof(local_id_node));
+    if (!node) return NULL;
     node->base.type = EXP_LOCAL_ID;
     node->token = token;
 
@@ -58,6 +60,7 @@ ast_node* create_local_id_node(token_t token) {
 
 ast_node* create_global_id_node(token_t token) {
     global_id_node* node = malloc(sizeof(global_id_node));
+    if (!node) return NULL;
     node->base.type = EXP_GLOBAL_ID;
     node->token = token;
 
@@ -66,6 +69,7 @@ ast_node* create_global_id_node(token_t token) {
 
 ast_node* create_bool_node(token_t token) {
     bool_node* node = malloc(sizeof(bool_node));
+    if (!node) return NULL;
     node->base.type = EXP_BOOL;
     node->token = token;
     node->value = (token.type == TT_KW_TRUE);
@@ -75,6 +79,7 @@ ast_node* create_bool_node(token_t token) {
 
 ast_node* create_null_node(token_t token) {
     null_node* node = malloc(sizeof(null_node));
+    if (!node) return NULL;
     node->base.type = EXP_NULL;
     node->token = token;
     return (ast_node*)node;
@@ -82,6 +87,7 @@ ast_node* create_null_node(token_t token) {
 
 ast_node* create_type_node(token_t token) {
     type_node* node = malloc(sizeof(type_node));
+    if (!node) return NULL;
     node->base.type = EXP_TYPE;
     node->token = token;
     return (ast_node*)node;
@@ -89,6 +95,7 @@ ast_node* create_type_node(token_t token) {
 
 ast_node* create_function_call_node(local_id_node* id, ast_argument_node* args) {
     function_call_node* node = malloc(sizeof(function_call_node));
+    if (!node) return NULL;
     node->base.type = EXP_FUNC_CALL;
     node->id_node = id;
     node->args_head = args;
@@ -98,6 +105,7 @@ ast_node* create_function_call_node(local_id_node* id, ast_argument_node* args) 
 
 ast_node* create_string_node(token_t token) {
     string_node* node = malloc(sizeof(string_node));
+    if (!node) return NULL;
     node->base.type = EXP_STRING;
     node->token = token;
     return (ast_node*)node;
@@ -105,6 +113,7 @@ ast_node* create_string_node(token_t token) {
 
 ast_node* create_ifj_call_node(token_t func_token, ast_argument_node* args) {
     ifj_call_node* node = malloc(sizeof(ifj_call_node));
+    if (!node) return NULL;
     node->base.type = EXP_IFJ_CALL;
     node->func_name_token = func_token;
     node->args_head = args;
@@ -116,6 +125,7 @@ ast_node* create_ifj_call_node(token_t func_token, ast_argument_node* args) {
 
 ast_statement_node* create_program_node() {
     program_node* node = malloc(sizeof(program_node));
+    if (!node) return NULL;
     node->base.type = STA_PROGRAM;
     node->base.next = NULL;
     node->start = NULL;
@@ -125,6 +135,7 @@ ast_statement_node* create_program_node() {
 
 ast_statement_node* create_if_node(ast_node* cond, ast_statement_node* true_b, ast_statement_node* false_b) {
     if_node* node = malloc(sizeof(if_node));
+    if (!node) return NULL;
     node->base.type = STA_IF;
     node->base.next = NULL;
     node->cond = cond;
@@ -136,6 +147,7 @@ ast_statement_node* create_if_node(ast_node* cond, ast_statement_node* true_b, a
 
 ast_statement_node* create_return_node(ast_node* exp) {
     return_node* node = malloc(sizeof(return_node));
+    if (!node) return NULL;
     node->base.type = STA_RETURN;
     node->base.next = NULL;
     node->exp = exp;
@@ -145,6 +157,7 @@ ast_statement_node* create_return_node(ast_node* exp) {
 
 ast_statement_node* create_while_node(ast_node* cond, ast_statement_node* block) {
     while_node* node = malloc(sizeof(while_node));
+    if (!node) return NULL;
     node->base.type = STA_WHILE;
     node->base.next = NULL;
     node->cond = cond;
@@ -155,6 +168,7 @@ ast_statement_node* create_while_node(ast_node* cond, ast_statement_node* block)
 
 ast_statement_node* create_var_node(local_id_node* id) {
     var_node* node = malloc(sizeof(var_node));
+    if (!node) return NULL;
     node->base.type = STA_VAR;
     node->base.next = NULL;
     node->id_node = id;
@@ -164,6 +178,7 @@ ast_statement_node* create_var_node(local_id_node* id) {
 
 ast_statement_node* create_class_node(token_t name_token, ast_statement_node* block) {
     class_node* node = malloc(sizeof(class_node));
+    if (!node) return NULL;
     node->base.type = STA_CLASS;
     node->base.next = NULL;
     node->name_token = name_token;
@@ -174,6 +189,7 @@ ast_statement_node* create_class_node(token_t name_token, ast_statement_node* bl
 
 ast_statement_node* create_function_node(token_t name, ast_param_node* params, ast_statement_node* block) {
     function_node* node = malloc(sizeof(function_node));
+    if (!node) return NULL;
     node->base.type = STA_FUNC;
     node->base.next = NULL;
     node->name_token = name;
@@ -185,6 +201,7 @@ ast_statement_node* create_function_node(token_t name, ast_param_node* params, a
 
 ast_statement_node* create_getter_node(token_t name, ast_statement_node* block) {
     getter_node* node = malloc(sizeof(getter_node));
+    if (!node) return NULL;
     node->base.type = STA_GETTER;
     node->base.next = NULL;
     node->name_token = name;
@@ -195,6 +212,7 @@ ast_statement_node* create_getter_node(token_t name, ast_statement_node* block) 
 
 ast_statement_node* create_setter_node(token_t name, local_id_node* param, ast_statement_node* block) {
     setter_node* node = malloc(sizeof(setter_node));
+    if (!node) return NULL;
     node->base.type = STA_SETTER;
     node->base.next = NULL;
     node->name_token = name;
@@ -206,6 +224,7 @@ ast_statement_node* create_setter_node(token_t name, local_id_node* param, ast_s
 
 ast_statement_node* create_expression_statement_node(ast_node* exp) {
     expression_statement_node* node = malloc(sizeof(expression_statement_node));
+    if (!node) return NULL;
     node->base.type = STA_EXPRESSION_STATEMENT;
     node->base.next = NULL;
     node->exp = exp;
@@ -215,6 +234,7 @@ ast_statement_node* create_expression_statement_node(ast_node* exp) {
 
 ast_statement_node* create_block_node(ast_statement_node* list) {
     block_node* node = malloc(sizeof(block_node));
+    if (!node) return NULL;
     node->base.type = STA_BLOCK;
     node->base.next = NULL;
     node->statement_list = list;
@@ -228,6 +248,7 @@ ast_statement_node* create_block_node(ast_statement_node* list) {
 
 ast_param_node* create_param_node(local_id_node* id) {
     ast_param_node* node = malloc(sizeof(ast_param_node));
+    if (!node) return NULL;
     node->id = id;
     node->next = NULL;
 
@@ -236,6 +257,7 @@ ast_param_node* create_param_node(local_id_node* id) {
 
 ast_argument_node* create_argument_node(ast_node* exp) {
     ast_argument_node* node = malloc(sizeof(ast_argument_node));
+    if (!node) return NULL;
     node->exp = exp;
     node->next = NULL;
 
