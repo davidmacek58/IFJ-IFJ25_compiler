@@ -10,7 +10,7 @@
 reader* reader_init(FILE* in)
 {
     reader* r = (reader*)malloc(sizeof(reader));
-    if(!r) return NULL;
+    if(!r) {fprintf(stderr,"Compiler error (scanner), reader init failed\n");return NULL;}
 
     r->in=in;
     r->has_next_char=0;
@@ -31,7 +31,7 @@ int rgetc(reader* r)
 
 int rungetc(reader* r,int c)
 {
-    if(!r) return 99;
+    if(!r) fprintf(stderr,"Compiler error (scanner), reader not initialized\n");return 99;
     if(r->has_next_char==1)
     {
         ungetc(r->next_char,r->in);
@@ -60,7 +60,7 @@ void reader_dispose(reader* r)
 raw_token* raw_token_init()
 {
     raw_token* rt = (raw_token*)malloc(sizeof(raw_token));
-    if(!rt) return NULL;
+    if(!rt) {fprintf(stderr,"Compiler error (scanner), allocation of raw token failed\n");return NULL;}
 
     rt->free_index=0;
     rt->max_index=0;
@@ -68,6 +68,7 @@ raw_token* raw_token_init()
     if(!rt->str)
     {
         free(rt);
+        fprintf(stderr,"Compiler error (scanner), raw token string allocation failed\n");
         return NULL;
     }
     else
@@ -90,14 +91,14 @@ void raw_token_dispose(raw_token* rt)
 
 int raw_token_addchar(raw_token* rt, char c)
 {
-    if(!rt || !rt->str) return 99;
+    if(!rt || !rt->str) {fprintf(stderr,"Compiler error (scanner), raw token invalid pointer\n");return 99;}
 
     //check if bigger capacity is needed
     if(rt->free_index==rt->max_index+1)
     {
         unsigned new_size = (rt->max_index+2)*2;
         char* new_arr = (char*)realloc(rt->str,new_size);
-        if(!new_arr) return 99;
+        if(!new_arr) {fprintf(stderr,"Compiler error (scanner), doubling memory of raw token failed\n");return 99;}
 
         rt->str=new_arr;
         rt->max_index=new_size-2;
@@ -113,17 +114,12 @@ int raw_token_addchar(raw_token* rt, char c)
 
 int raw_token_remove_last(raw_token* rt)
 {
-    if(!rt || !rt->str) return 99;
-    if(rt->free_index==0) return 99;
+    if(!rt || !rt->str) {fprintf(stderr,"Compiler error (scanner), raw token not initialized\n");return 99;}
+    if(rt->free_index==0) {fprintf(stderr,"Compiler error (scanner), raw token negative index\n");return 99;}
     rt->str[rt->free_index-1]='\0';
     (rt->free_index)--;
 
     return 0;
-}
-
-void key_word_check()
-{
-    return;
 }
 
 char_type get_char_type(char c)
@@ -147,7 +143,7 @@ char_type get_char_type(char c)
 
 int not_state(token_t* token,reader* reader)
 {
-    if(!token) return 99;
+    if(!token) {fprintf(stderr,"Compiler error (scanner), token not initialized\n");return 99;}
 
     int err_code=raw_token_addchar(token->rt,'!');
     if(err_code) return err_code;
@@ -169,12 +165,13 @@ int not_state(token_t* token,reader* reader)
         rungetc(reader,c);
         return 0;
     }
+    fprintf(stderr,"Compiler error (scanner), unexpected state in not_state\n");
     return 99;
 }
 
 int lesser_state(token_t* token, reader* reader)
 {
-    if(!token || !reader) return 99;
+    if(!token || !reader) {fprintf(stderr,"Compiler error (scanner), reader or token not initialized\n");return 99;}
 
     int err_code=raw_token_addchar(token->rt,'<');
     if(err_code) return err_code;
@@ -196,12 +193,13 @@ int lesser_state(token_t* token, reader* reader)
         token->type=TT_LESSER;
         return 0;
     }
+    fprintf(stderr,"Compiler error (scanner), unexpected state in lesser_state\n");
     return 99;
 }
 
 int greater_state(token_t* token, reader*reader)
 {
-    if(!token || !reader) return 99;
+    if(!token || !reader) { fprintf(stderr,"Compiler error (scanner), reader or token not initialized\n");return 99;}
 
     int err_code=raw_token_addchar(token->rt,'>');
     if(err_code) return err_code;
@@ -223,13 +221,14 @@ int greater_state(token_t* token, reader*reader)
         token->type=TT_GREATER;
         return 0;
     }
+    fprintf(stderr,"Compiler error (scanner), unexpected state in greater_state\n");
     return 99;
 }
 
 int is_equal_state(token_t* token)
 {
     //null pointer check
-    if(!token || !token->rt ) return 99;
+    if(!token || !token->rt ) {fprintf(stderr,"Compiler error (scanner), token not initialized\n");return 99;}
     
     //add character '=' to the raw token string 
     int err_code=raw_token_addchar(token->rt,'=');
@@ -240,7 +239,7 @@ int is_equal_state(token_t* token)
 
 int assignment_state(token_t* token,reader* reader)
 {
-    if(!token || !reader) return 99;
+    if(!token || !reader) {fprintf(stderr,"Compiler error (scanner), token or reader not initialized\n");return 99;}
 
     //add '=' character to the raw token string
     int err_code=raw_token_addchar(token->rt,'=');
@@ -264,7 +263,7 @@ int assignment_state(token_t* token,reader* reader)
 
 int special_char_state(token_t* token, char current_char)
 {
-    if(!token) return 99;
+    if(!token) {fprintf(stderr,"Compiler error (scanner), token not initialized\n");return 99;}
     int err_code = raw_token_addchar(token->rt,current_char);
     if(err_code) return err_code;
 
@@ -302,14 +301,16 @@ int special_char_state(token_t* token, char current_char)
             return 0;
         default:
             token->type=TT_INVALID;
+            fprintf(stderr,"Compiler error (scanner), invalid character in special_char_state\n");
             return 99;
     }
+    fprintf(stderr,"Compiler error (scanner), switch did not end correctly in special_char_state\n");
     return 99;
 }
 
 int single_line_comment_state(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
     
     int c = rgetc(reader);
     //skip all characters of comment till \n or EOF
@@ -329,7 +330,7 @@ int single_line_comment_state(token_t* token, reader* reader)
 
 int multi_line_comment_state(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
 
     int counter =1;
     //loop till multi line comment closing or EOF
@@ -352,6 +353,7 @@ int multi_line_comment_state(token_t* token, reader* reader)
         else if(c==EOF)
         {
             token->type=TT_INVALID;
+            fprintf(stderr,"Syntax error, unclosed multi-line string\n");
             return 1;
         }
     }
@@ -361,7 +363,7 @@ int multi_line_comment_state(token_t* token, reader* reader)
 
 int slash_state(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized");return 99;}
     int err_code=0;
     int c = rgetc(reader);
     //if next character is not '/' or '*', token is division operator
@@ -386,7 +388,7 @@ int slash_state(token_t* token, reader* reader)
         err_code=multi_line_comment_state(token,reader);
         return err_code;
     }
-    return 99;
+    {fprintf(stderr, "Compiler error (scanner), unexpected behavior of slash state\n");return 99;}
 }
 
 int hex_byte_to_int(char c)  
@@ -443,7 +445,7 @@ int hex_byte_to_int(char c)
 
 int add_hex_char(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt->str || !token->rt) return 99;
+    if(!token || !reader || !token->rt->str || !token->rt) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
     int err_code=0;
     int c = rgetc(reader);
     int ascii_val=0;
@@ -463,12 +465,14 @@ int add_hex_char(token_t* token, reader* reader)
         }
         else
         {
+            fprintf(stderr,"Syntax error, unexpected hex characted: %c, (expected-a-f/A-F/0-9)\n",c);
             rungetc(reader,c);
             return 1;
         }
     }
     else
     {
+        fprintf(stderr,"Syntax error, unexpected hex characted: %c, (expected-a-f/A-F/0-9)\n",c);
         rungetc(reader,c);
         return 1;
     }
@@ -511,6 +515,7 @@ int add_escape_char(token_t* token, reader* reader)
             break;
 
         default:
+            fprintf(stderr,"Syntax error, unexpected character in escape sequence: %c,(expected-\\/\"/n/t/r/x)\n",c);
             rungetc(reader,c);
             return 1;
     }
@@ -519,7 +524,7 @@ int add_escape_char(token_t* token, reader* reader)
 
 int single_line_string_state(token_t* token, reader* reader, int c)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
 
     int err_code=0;
     while(c!='"')
@@ -538,6 +543,7 @@ int single_line_string_state(token_t* token, reader* reader, int c)
         }
         else
         {
+            fprintf(stderr,"Syntax error, unexpected character in string: %c\n",c);
             rungetc(reader,c);
             token->type=TT_INVALID;
             return 1;
@@ -547,10 +553,10 @@ int single_line_string_state(token_t* token, reader* reader, int c)
     token->type=TT_STRING;
     return 0;
 }
-//done zjistit podminky odstraneni \n
+
 int rm_last_white_space_line(token_t* token)
 {
-    if(!token || !token->rt->str) return 99;
+    if(!token || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), token not initialized\n");return 99;}
     int new_free_index = token->rt->free_index-1;
 
     if(new_free_index>=0 && token->rt->str[new_free_index]=='\n')
@@ -581,10 +587,10 @@ int rm_last_white_space_line(token_t* token)
 
 int rm_white_space_start(token_t* token, reader* reader)
 {
-    if(!token || !reader) return 99;
+    if(!token || !reader) {fprintf(stderr,"Compiler error (scanner), reader or token not initialized\n");return 99;}
     //new_rt is a temp buffer for storing the string with all characters
     raw_token* new_rt = raw_token_init();
-    if(!new_rt || !new_rt->str)return 99;
+    if(!new_rt || !new_rt->str) {fprintf(stderr,"Compiler error (scanner), alloc of new raw token in rm_white_space_start failed\n");return 99;}
 
     int err_code=0;
 
@@ -619,7 +625,7 @@ int rm_white_space_start(token_t* token, reader* reader)
 
 int multi_line_string_state(token_t* token, reader* reader)
 {   
-    if(!token || !reader || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
     //remove white spaces from the start of the string
     
     int err_code = rm_white_space_start(token,reader);
@@ -644,6 +650,7 @@ int multi_line_string_state(token_t* token, reader* reader)
         }
         else
         {
+            fprintf(stderr,"Syntax error, unexpected character in multi-line string: %c\n",c);
             rungetc(reader,c);
             token->type=TT_INVALID;
             return 1;
@@ -664,7 +671,7 @@ int double_q_state(token_t* token, reader* reader)
 {
     int err_code=0;
 
-    if(!token || !reader || !token->rt) return 99;
+    if(!token || !reader || !token->rt) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
 
     int c = rgetc(reader);
     //first letter of string
@@ -692,7 +699,7 @@ int double_q_state(token_t* token, reader* reader)
 
 int id_final_state(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt) return 99;
+    if(!token || !reader || !token->rt) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
     //add characters to token string till non valid char is found
     int err_code=0;
     int c= rgetc(reader);
@@ -709,7 +716,7 @@ int id_final_state(token_t* token, reader* reader)
 
 int underscore_state(token_t* token,reader* reader)
 {
-    if(!token || !reader || !token->rt) return 99;
+    if(!token || !reader || !token->rt) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
 
     //add '_' character to token string
     int err_code=raw_token_addchar(token->rt,'_');
@@ -738,6 +745,7 @@ int underscore_state(token_t* token,reader* reader)
         {
             rungetc(reader,c);
             token->type=TT_INVALID;
+            fprintf(stderr,"Syntax error, unexpected character after __, (expected-a-z/A-Z/0-9/_)\n");
             return 1;
         }
     }
@@ -745,13 +753,14 @@ int underscore_state(token_t* token,reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
+        fprintf(stderr,"Syntax error, unexpected character after _ (expected-_)\n");
         return 1;
     }
 }
 
 int non_letter_I_state(token_t* token, reader* reader, char c)
 {
-    if(!token || !reader || !token->rt) return 99;
+    if(!token || !reader || !token->rt) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
 
     //add first letter to the local id string
     int err_code=raw_token_addchar(token->rt,c);
@@ -763,7 +772,7 @@ int non_letter_I_state(token_t* token, reader* reader, char c)
 
 int letter_I_state(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt) return 99;
+    if(!token || !reader || !token->rt) {fprintf(stderr,"Compiler error (scanner), reader/toke/raw token not initialized\n");return 99;}
 
     //add 'I' to the raw token string
     int err_code=raw_token_addchar(token->rt,'I');
@@ -816,7 +825,7 @@ int letter_I_state(token_t* token, reader* reader)
 
 int add_exponent_digits(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
     
     int err_code=raw_token_addchar(token->rt,'e');
     if(err_code) return err_code;
@@ -832,6 +841,7 @@ int add_exponent_digits(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
+        fprintf(stderr,"Syntax error, first character after exponent must be a number or a sign\n");
         return 1;
     }
     
@@ -849,7 +859,7 @@ int add_exponent_digits(token_t* token, reader* reader)
 
 int add_floating_point_digits(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
 
     int err_code=raw_token_addchar(token->rt,'.');
     if(err_code) return err_code;
@@ -860,6 +870,7 @@ int add_floating_point_digits(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
+        fprintf(stderr,"Syntax error, first character after decimal point must be a number\n");
         return 1;
     }
     
@@ -886,7 +897,7 @@ int add_floating_point_digits(token_t* token, reader* reader)
 
 int non_zero_num_state(token_t* token, reader* reader, int* current_char)
 {
-    if(!token || !reader || !token->rt || !token->rt->str || !current_char) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str || !current_char) {fprintf(stderr,"Compiler error (scanner),reader/token/raw token not initialized\n");return 99;}
     //add digit to raw token
     int err_code=raw_token_addchar(token->rt,(char)(*current_char));
     if(err_code) return err_code;
@@ -920,7 +931,7 @@ int non_zero_num_state(token_t* token, reader* reader, int* current_char)
 
 int add_hex_uint(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
     int err_code=0;
     int c = rgetc(reader);
     //first char after 0x must be valid hex char
@@ -934,6 +945,7 @@ int add_hex_uint(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
+        fprintf(stderr,"Syntax error, invalid hex character\n");
         return 1;
     }
     c=rgetc(reader);
@@ -950,7 +962,7 @@ int add_hex_uint(token_t* token, reader* reader)
 
 int zero_num_state(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scnaner), reader/token/raw token not initialized\n");return 99;}
 
     int err_code=raw_token_addchar(token->rt,'0');
     if(err_code) return err_code;
@@ -977,6 +989,7 @@ int zero_num_state(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
+        fprintf(stderr,"Syntax error, invalid character after char 0 (expected-./e/E/x)\n");
         return 1;
     }
     else
@@ -989,7 +1002,7 @@ int zero_num_state(token_t* token, reader* reader)
 
 int and_state(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
 
     int err_code = raw_token_addchar(token->rt,'&');
     if(err_code) return err_code;
@@ -1006,14 +1019,16 @@ int and_state(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
+        fprintf(stderr,"Syntax error, after & unexpected character (expected-&)\n");
         return 1;
     }
+    fprintf(stderr,"Compiler error (scanner), unexpected character in and state\n");
     return 99;
 }
 
 int or_state(token_t* token, reader* reader)
 {
-    if(!token || !reader || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/tokne/raw token not initialized \n");return 99;}
 
     int err_code = raw_token_addchar(token->rt,'|');
     if(err_code) return err_code;
@@ -1030,14 +1045,16 @@ int or_state(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
+        fprintf(stderr,"Syntax error, after | unexpected character(expected-|)\n");
         return 1;
     }
+    fprintf(stderr,"Compiler error (scanner), unexpected character in or state\n");
     return 99;
 }
 
 int skip_white_spaces(token_t* token, reader* reader, int  current_char)
 {
-    if(!token || !reader || !token->rt || !token->rt->str ) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str ) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialized\n");return 99;}
     if(current_char!=' ' && current_char!='\t' && current_char!='\n') return 0;
 
     while(current_char==' ' || current_char=='\t' || current_char=='\n')
@@ -1048,13 +1065,13 @@ int skip_white_spaces(token_t* token, reader* reader, int  current_char)
         }
         current_char=rgetc(reader);
     }
-    rungetc(reader,current_char);                                       //tadyyyyyyyyyyy
+    rungetc(reader,current_char);                                       //tadyyyy
     return 20;
 }
 
 int skip_comments(token_t* token, reader* reader, int* current_char)
 {
-    if(!token || !reader || !token->rt || !token->rt->str) return 99;
+    if(!token || !reader || !token->rt || !token->rt->str) {fprintf(stderr,"Compiler error (scanner), reader/token/raw token not initialiezd\n");return 99;}
     if(*current_char=='/')
     {
         int err_code=slash_state(token,reader);
@@ -1157,9 +1174,9 @@ int start_state(token_t* token, reader* reader, int current_char)
 }
 
 int get_token(token_t* token, reader* reader)
-{   if(!token || !reader) return 99;
+{   if(!token || !reader) {fprintf(stderr,"Compiler error (scanner), reader or token not initialized\n");return 99;}
     token->rt=raw_token_init();
-    if(!token->rt) return 99;
+    if(!token->rt) {fprintf(stderr,"Compiler error (scanner), raw token not initialized\n");return 99;}
 
     token->type=TT_INVALID;
 
