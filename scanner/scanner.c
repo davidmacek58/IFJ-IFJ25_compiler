@@ -31,7 +31,7 @@ int rgetc(reader* r)
 
 int rungetc(reader* r,int c)
 {
-    if(!r) fprintf(stderr,"Compiler error (scanner), reader not initialized\n");return 99;
+    if(!r) {fprintf(stderr,"Compiler error (scanner), reader not initialized\n");return 99;}
     if(r->has_next_char==1)
     {
         ungetc(r->next_char,r->in);
