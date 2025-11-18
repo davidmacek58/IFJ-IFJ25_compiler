@@ -5,6 +5,9 @@
 *Autori: xkolaca00 (Adam Koláček),
 */
 
+#ifndef SEMANTIC_ERRORS_H
+#define SEMANTIC_ERRORS_H
+
 typedef enum {
     // No error
     SEM_OK = 0,
@@ -38,3 +41,5 @@ typedef enum {
     SEM_OTHER = 5,
 
 } semantic_error_t;
+
+#endif // SEMANTIC_ERRORS_H
