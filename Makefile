@@ -1,3 +1,6 @@
+#Projekt: Prekladac jazyka IFJ25
+#Soubor: stack.c
+#Autori: xmacekd00 (David Macek),xschorj00 (Jan Schoř)
 
 # variables
 .DEFAULT_GOAL := ifj
