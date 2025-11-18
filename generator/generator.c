@@ -470,16 +470,16 @@ static void gen_return(return_node_ext* node){
         exit(99);
     }
 
+    /* 1) vyhodnotit výraz (nebo NULL) a dát ho na datový zásobník */
     char* val = NULL;
     if(node->exp != NULL){
-        val = generate_expression(node->exp); // alokuje řetězec typu "int@..." / "LF@%tmpX" atd.
+        val = generate_expression(node->exp); // alokuje string jako "int@..." nebo "LF@%tmpX"
         if(!val){
             print_error(99);
             exit(99);
         }
     }
 
-    // Pokud není žádný výraz, vracíme nil
     struct operand push_op[1];
     if(val == NULL){
         push_op[0].type = SYM;
@@ -492,7 +492,8 @@ static void gen_return(return_node_ext* node){
         free(val);
     }
 
-    // RETURN ukončí běh funkce (vrací hodnotu, kterou volající vyzvedne pomocí POPS)
+    /* 2) uklidit lokální rámec funkce a vrátit se */
+    print_instruction("POPFRAME", 0, NULL);
     print_instruction("RETURN", 0, NULL);
 }
 
@@ -639,7 +640,7 @@ static void gen_func(function_node_ext* node)
         exit(99);
     }
 
-    // Název funkce
+    /* jméno funkce */
     const char* fname = NULL;
     if(node->sym_entry && node->sym_entry->name){
         fname = node->sym_entry->name;
@@ -652,42 +653,34 @@ static void gen_func(function_node_ext* node)
         exit(99);
     }
 
-    // Label funkce
+    /* LABEL GF@<name> */
     char flabel[256];
-    snprintf(flabel, sizeof(flabel), "GF@%s", fname);
+    snprintf(flabel, sizeof(flabel), "$%s", fname);
     struct operand lop[1] = { {LABEL, flabel} };
     print_instruction("LABEL", 1, lop);
 
-    // Parametry: DEFVAR LF@<param>
-    ast_param_node_ext* p = node->params;
-    while(p){
-        if(p->id && p->id->sym_entry && p->id->sym_entry->name){
-            const char* pname = p->id->sym_entry->name;
+    /* 
+       NE: NEDĚLÁME PUSHFRAME tady! 
+       Parametry dodává caller přes TF + PUSHFRAME před CALL.
+       Také zde NEDĚLÁME DEFVAR LF@<param> — caller vytvořil proměnné při PUSHFRAME.
+    */
 
-            char buf[256];
-            snprintf(buf, sizeof(buf), "LF@%s", pname);
-
-            struct operand dop[1];
-            dop[0].type = VAR;
-            dop[0].value = buf;
-            print_instruction("DEFVAR", 1, dop);
-        }
-        p = p->next;
-    }
-
-    // Tělo funkce — sekvenčně generujeme statementy
+    /* Vygenerujeme tělo funkce */
     ast_statement_node_ext* cur = node->block;
     while(cur){
         generate_statement(cur);
         cur = cur->next;
     }
 
-    // Pokud funkce NEMÁ žádný return → defaultní návrat nil
+    /* Pokud funkce nemá žádný return (has_return = false), musíme vrátit implicitní nil.
+       Před RETURN je nutné UDĚLAT POPFRAME (abychom uklidili LF a obnovili volající LF). */
     if(!has_return(node->block)) {
         struct operand push_nil[1];
         push_nil[0].type = SYM;
         push_nil[0].value = "nil@nil";
         print_instruction("PUSHS", 1, push_nil);
+
+        print_instruction("POPFRAME", 0, NULL);
         print_instruction("RETURN", 0, NULL);
     }
 }
@@ -1102,14 +1095,14 @@ static char* gen_func_call(function_call_node_ext* node){
         exit(99);
     }
 
-    // jméno funkce
+    /* název funkce */
     const char* func_name = node->id_node->sym_entry->name;
     if(!func_name){
         print_error(99);
         exit(99);
     }
 
-    // Najdi definici funkce v AST (pokud chceš získat jména parametrů)
+    /* najdi definici funkce (pokud je dostupná) kvůli jménům parametrů */
     function_node_ext* func_def = NULL;
     if(current_program != NULL){
         ast_statement_node_ext* cur = current_program->start;
@@ -1125,21 +1118,21 @@ static char* gen_func_call(function_call_node_ext* node){
         }
     }
 
-    // Vytvoříme TF a naplníme jej argumenty podle parametrů funkce (pokud nemůžeme najít definici,
-    // snažíme se aspoň vložit args s generickým TF@%i názvem — ale lepší mít definici)
+    /* 1) CREATEFRAME (připravíme TF) */
     print_instruction("CREATEFRAME", 0, NULL);
 
+    /* 2) pro každý argument: vyhodnotit -> DEFVAR TF@<paramName> -> MOVE TF@name <value> */
     ast_argument_node_ext* arg = node->args_head;
     int arg_index = 0;
     while(arg != NULL){
-        // vyhodnotit argument
+        /* vyhodnotit argument */
         char* arg_value = generate_expression(arg->exp);
         if(!arg_value){
             print_error(99);
             exit(99);
         }
 
-        // zjistit jméno parametru
+        /* zjistit jméno parametru z definice, pokud existuje */
         const char* pname = NULL;
         if(func_def != NULL){
             ast_param_node_ext* p = func_def->params;
@@ -1152,7 +1145,7 @@ static char* gen_func_call(function_call_node_ext* node){
             }
         }
 
-        // fallback: pokud neznáme jméno parametru, použijeme indexované jméno tf paramu
+        /* připravit jméno proměnné ve TF, fallback na index pokud název není k dispozici */
         char *tfname = NULL;
         if(pname){
             size_t tf_len = strlen("TF@") + strlen(pname) + 1;
@@ -1160,7 +1153,6 @@ static char* gen_func_call(function_call_node_ext* node){
             if(!tfname){ free(arg_value); print_error(99); exit(99); }
             snprintf(tfname, tf_len, "TF@%s", pname);
         } else {
-            // generické jméno TF@%argN
             char buf[32];
             snprintf(buf, sizeof(buf), "TF@%%arg%d", arg_index);
             tfname = malloc(strlen(buf) + 1);
@@ -1168,13 +1160,13 @@ static char* gen_func_call(function_call_node_ext* node){
             strcpy(tfname, buf);
         }
 
-        // DEFVAR TF@<name>
+        /* DEFVAR TF@... */
         struct operand defop[1];
         defop[0].type = VAR;
         defop[0].value = tfname;
         print_instruction("DEFVAR", 1, defop);
 
-        // MOVE TF@<name> <arg_value>
+        /* MOVE TF@... <arg_value> */
         struct operand mv[2];
         mv[0].type = VAR;
         mv[0].value = tfname;
@@ -1189,16 +1181,19 @@ static char* gen_func_call(function_call_node_ext* node){
         arg_index++;
     }
 
-    // CALL GF@<func_name>
+    /* 3) PUSHFRAME (přenese TF -> LF, parametrům jsou nyní dostupné jako LF@<name>) */
+    print_instruction("PUSHFRAME", 0, NULL);
+
+    /* 4) CALL GF@<func_name> */
     char labelbuf[256];
-    snprintf(labelbuf, sizeof(labelbuf), "GF@%s", func_name);
+    snprintf(labelbuf, sizeof(labelbuf), "$%s", func_name);
     struct operand callop[1];
     callop[0].type = LABEL;
     callop[0].value = labelbuf;
     print_instruction("CALL", 1, callop);
 
-    // funkce vrací hodnotu na datovém zásobníku — vyzvedneme ji POPS do nového tmpu
-    char* ret = new_tmp(); // new_tmp zajistí DEFVAR LF@%tmpX při prvním použití
+    /* 5) vyzvedneme návratovou hodnotu pomocí POPS do nového tempu */
+    char* ret = new_tmp(); /* new_tmp zajistí DEFVAR LF@%tmpX při prvním použití */
     struct operand popsop[1];
     popsop[0].type = VAR;
     popsop[0].value = ret;
@@ -1405,7 +1400,6 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
     print_error(99);
     exit(99);
 }
-
 
 static char* gen_paren(paren_node_ext* node){
     return generate_expression(node->inner);
