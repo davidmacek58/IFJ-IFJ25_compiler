@@ -67,7 +67,7 @@ $(BUILD_DIR)/expression_parser.o: parser/expression_parser.c parser/expression_p
 
 pack:
 	cp -r symtable/* odevzdani
-	cp -r semantic-analyzer/* odevzdani
+	cp -r semantic_analyzer/* odevzdani
 	cp -r scanner/* odevzdani
 	cp -r parser/* odevzdani
 	cp -r generator/* odevzdani
