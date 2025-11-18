@@ -15,7 +15,7 @@
 static void generate_statement(ast_statement_node_ext* node);
 static char* generate_expression(ast_node_ext* exp);
 
-static void gen_assignment(expression_statement_node_ext* node);
+static void gen_assignment(assignment_node_ext* node);
 static void gen_if(if_node_ext* node);
 static void gen_return(return_node_ext* node);
 static void gen_while(while_node_ext* node);
@@ -82,6 +82,16 @@ static program_node_ext* current_program = NULL;
 void generator_init(){
     fprintf(stdout, ".IFJcode25 \n");
     fprintf(stdout, "# ---- start of generated code ---- \n");
+
+    struct operand main_label[1] = {
+        {LABEL, "$$main"}
+    };
+
+    print_instruction("JUMP", 1, main_label);
+    print_instruction("LABEL", 1, main_label);
+    print_instruction("CREATEFRAME", 0, NULL);
+    print_instruction("PUSHFRAME", 0, NULL);        
+
     return;
 }
 
@@ -123,7 +133,7 @@ static void generate_statement(ast_statement_node_ext* node){
 
     switch (node->type){
         case STA_ASSIGNMENT_EXT:
-            gen_assignment((expression_statement_node_ext*) node);
+            gen_assignment((assignment_node_ext*) node);
             return;
         case STA_IF_EXT:
             gen_if((if_node_ext*) node);
@@ -220,7 +230,7 @@ static void gen_assignment(assignment_node_ext* node){
     char* right_side = generate_expression(node->expr);
     if(!left_side || !right_side) {
         free(left_side);
-        free(right_side);
+        free(right_side);   
         print_error(99);
         exit(99);
     }
@@ -313,6 +323,68 @@ static void gen_return(return_node_ext* node){
 
 }
 
+static void gen_while(while_node_ext* node){
+    if(node == NULL || node->cond == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    int id = new_label();
+
+    char start_label[32];
+    char end_label[32];
+
+    snprintf(start_label, sizeof(start_label), "$WHILE_START%d", id);
+    snprintf(end_label, sizeof(end_label), "$WHILE_END%d", id);
+
+    //
+    // 1) Evaluate condition ONCE to emit DEFVARs BEFORE LOOP START
+    //
+    char* dummy = generate_expression(node->cond);
+    if(dummy) free(dummy);
+
+    //
+    // 2) Now place start label
+    //
+    struct operand lbl_start[1] = { {LABEL, start_label} };
+    print_instruction("LABEL", 1, lbl_start);
+
+    //
+    // 3) Evaluate condition AGAIN for actual check
+    //
+    char* cond = generate_expression(node->cond);
+
+    // JUMPIFEQ end cond bool@false
+    struct operand jump_ops[3] = {
+        {LABEL, end_label},
+        {SYM, cond},
+        {SYM, "bool@false"}
+    };
+    print_instruction("JUMPIFEQ", 3, jump_ops);
+
+    free(cond);
+
+    //
+    // 4) BODY
+    //
+    if(node->block){
+        generate_statement(node->block);
+    }
+
+    //
+    // 5) Jump back to start
+    //
+    struct operand back[1] = { {LABEL, start_label} };
+    print_instruction("JUMP", 1, back);
+
+    //
+    // 6) End label
+    //
+    struct operand lbl_end[1] = { {LABEL, end_label} };
+    print_instruction("LABEL", 1, lbl_end);
+
+}
+
 static void gen_var_decl(var_decl_node_ext* node){
     if(node == NULL || node->type->sym_entry == NULL || node->id_node == NULL){
         print_error(99);
@@ -379,7 +451,7 @@ static void gen_class(class_node_ext* node){
 
 }
 
-static void gen_func(function_call_node_ext* node){
+static void gen_func(function_node_ext* node){
 
 }
 
@@ -392,6 +464,14 @@ static void gen_setter(setter_node_ext* node){
 }
 
 static void gen_expression_statement(expression_statement_node_ext* node){
+    if(node == NULL || node->exp == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    char* tmp = generate_expression(node->exp);
+    if(tmp)
+        free(tmp); 
 
 }
 
@@ -501,45 +581,47 @@ static char* gen_binary_op(binary_op_node_ext* node){
     char* instruction = NULL;
     bool negate = false;
 
-    switch(node->token.type){
-        case TT_PLUS:
-            char* op_type = new_tmp();
-            char* plus_tmp = new_tmp();
+    char* op_type = new_tmp();
+    char* tmp = new_tmp();
 
-            struct operand type_ops[2] = {
+    
+    struct operand instr_ops[3] = {
+        {VAR, tmp},
+        {SYM, left_side},
+        {SYM, right_side}
+    };
+
+    switch(node->token.type){
+        case TT_PLUS:{
+
+            struct operand plus_type_ops[2] = {
                 {VAR, op_type},
                 {SYM, left_side}
-            };
+            };            
 
-            print_instruction("TYPE", 2, type_ops);
+            print_instruction("TYPE", 2, plus_type_ops);
 
-            int id = new_label();
+            int plus_id = new_label();
 
             char concat_label[32];
             char plus_end[32];
 
-            snprintf(concat_label, sizeof(concat_label), "$CONCAT%d", id);
-            snprintf(plus_end, sizeof(plus_end), "$BINARYEND%d", id);
+            snprintf(concat_label, sizeof(concat_label), "$CONCAT%d", plus_id);
+            snprintf(plus_end, sizeof(plus_end), "$BINARYEND%d", plus_id);
 
-            struct operand comp_ops[3] = {
+            struct operand plus_comp_ops[3] = {
                 {LABEL, concat_label},
                 {SYM, op_type},
                 {SYM, "string@string"}
             };
 
-            print_instruction("JUMPIFEQ", 3, comp_ops);
-
-            struct operand instr_ops[3] = {
-                {VAR, plus_tmp},
-                {SYM, left_side},
-                {SYM, right_side}
-            };
+            print_instruction("JUMPIFEQ", 3, plus_comp_ops);
 
             print_instruction("ADD", 3, instr_ops);
 
-            struct operand jump_op[1] = {LABEL, plus_end};
+            struct operand plus_jump_op[1] = {LABEL, plus_end};
 
-            print_instruction("JUMP", 1, jump_op);
+            print_instruction("JUMP", 1, plus_jump_op);
             
             struct operand concat_label_op[1] = {LABEL, concat_label};
             
@@ -548,73 +630,63 @@ static char* gen_binary_op(binary_op_node_ext* node){
 
             //6) vytisknout end            
 
-            struct operand end_label_op[1] = {LABEL, plus_end};
-            print_instruction("LABEL", 1, end_label_op);
+            struct operand plus_end_label_op[1] = {LABEL, plus_end};
+            print_instruction("LABEL", 1, plus_end_label_op);
 
             free(op_type);
             free(left_side);
             free(right_side);
 
-            return plus_tmp;
-
+            return tmp;
+        }
         case TT_MINUS:
             instruction = "SUB";
             break;
         case TT_MUL:
             instruction = "MUL";
             break;
-        case TT_DIV:
-            char* div_tmp = new_tmp();
-            char* op_type = new_tmp();
-
-            struct operand type_ops[2] = {
+        case TT_DIV:{
+            struct operand div_type_ops[2] = {
                 {VAR, op_type},
                 {SYM, left_side}
             };
 
-            print_instruction("TYPE", 2, type_ops);
+            print_instruction("TYPE", 2, div_type_ops);
 
-            int id = new_label();
+            int div_id = new_label();
 
             char idiv_label[32];
             char div_end[32];
 
-            snprintf(idiv_label, sizeof(idiv_label), "$IDIV%d", id);
-            snprintf(div_end, sizeof(div_end), "$BINARYEND%d", id);
+            snprintf(idiv_label, sizeof(idiv_label), "$IDIV%d", div_id);
+            snprintf(div_end, sizeof(div_end), "$BINARYEND%d", div_id);
 
-            struct operand comp_ops[3] = {
+            struct operand div_comp_ops[3] = {
                 {LABEL, idiv_label},
                 {SYM, op_type},
                 {SYM, "string@int"}
             };
 
-            print_instruction("JUMPIFEQ", 3, comp_ops);
-
-            struct operand instr_ops[3] = {
-                {VAR, div_tmp},
-                {SYM, left_side},
-                {SYM, right_side}
-            };
-
-            struct operand jump_op[1] = {LABEL, div_end};
+            print_instruction("JUMPIFEQ", 3, div_comp_ops);
+            struct operand div_jump_op[1] = {LABEL, div_end};
 
             print_instruction("DIV", 3, instr_ops);
-            print_instruction("JUMP", 1, jump_op);
+            print_instruction("JUMP", 1, div_jump_op);
             
             struct operand idiv_label_op[1] = {LABEL, idiv_label};
             print_instruction("LABEL", 1, idiv_label_op);
             print_instruction("IDIV", 3, instr_ops);
        
 
-            struct operand end_label_op[1] = {LABEL, div_end};
-            print_instruction("LABEL", 1, end_label_op);
+            struct operand div_end_label_op[1] = {LABEL, div_end};
+            print_instruction("LABEL", 1, div_end_label_op);
 
             free(op_type);
             free(left_side);
             free(right_side);
 
-
-            return div_tmp;
+            return tmp;
+        }
         case TT_EQUAL:
             instruction ="EQ";
             break;
@@ -650,8 +722,6 @@ static char* gen_binary_op(binary_op_node_ext* node){
         exit(99);
 
     }
-
-    char* tmp = new_tmp();
 
     struct operand op[3];
     op[0].type = VAR;
@@ -974,6 +1044,144 @@ static char* gen_string(string_node_ext* node){
 
     return out;
 }
+
+static char* gen_ifj_call(ifj_call_node_ext* node){
+    if(node == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    if(node->func_name_token.rt == NULL || node->func_name_token.rt->str == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    const char* rawname = node->func_name_token.rt->str;
+
+    /* tolerate names like "Ifj.write" or just "write" */
+    const char* name = rawname;
+    if(strncmp(rawname, "Ifj.", 4) == 0){
+        name = rawname + 4;
+    }
+
+    // Helper: count args
+    int argc = 0;
+    ast_argument_node_ext* a = node->args_head;
+    while(a){
+        argc++;
+        a = a->next;
+    }
+
+// --- WRITE (one argument, no meaningful return) ---
+    if(strcmp(name, "write") == 0){
+        if(argc != 1){
+            print_error(4); // wrong number of params
+            exit(4);
+        }
+
+        // evaluate argument
+        ast_argument_node_ext* arg = node->args_head;
+        char* val = generate_expression(arg->exp);
+        if(!val){
+            print_error(99);
+            exit(99);
+        }
+
+        // WRITE value
+        struct operand wop[1];
+        wop[0].type = SYM;
+        wop[0].value = val;
+        print_instruction("WRITE", 1, wop);
+
+        free(val);
+
+        // AUTOMATICKÝ NEWLINE — přidáme vždy
+        struct operand nl[1];
+        nl[0].type = SYM;
+        nl[0].value = "string@\\010";
+        print_instruction("WRITE", 1, nl);
+
+        // write returns no real value
+        char* tmp = new_tmp();
+        struct operand mv[2];
+        mv[0].type = VAR;
+        mv[0].value = tmp;
+        mv[1].type = SYM;
+        mv[1].value = "nil@nil";
+        print_instruction("MOVE", 2, mv);
+
+        return tmp;
+    }
+
+    // --- READ INT / aliases: readInt, inputi, readNum (return int) ---
+    if(strcmp(name, "readInt") == 0 || strcmp(name, "inputi") == 0 || strcmp(name, "readNum") == 0){
+        if(argc != 0){
+            print_error(4);
+            exit(4);
+        }
+        char* tmp = new_tmp();
+        struct operand rop[2];
+        rop[0].type = VAR;
+        rop[0].value = tmp;
+        rop[1].type = SYM;
+        rop[1].value = "int";
+        print_instruction("READ", 2, rop);
+        return tmp;
+    }
+
+    // --- READ DOUBLE / alias inputf (return float) ---
+    if(strcmp(name, "readDouble") == 0 || strcmp(name, "inputf") == 0){
+        if(argc != 0){
+            print_error(4);
+            exit(4);
+        }
+        char* tmp = new_tmp();
+        struct operand rop[2];
+        rop[0].type = VAR;
+        rop[0].value = tmp;
+        rop[1].type = SYM;
+        rop[1].value = "float";
+        print_instruction("READ", 2, rop);
+        return tmp;
+    }
+
+    // --- READ STRING / alias inputs (return string) ---
+    if(strcmp(name, "readString") == 0 || strcmp(name, "inputs") == 0){
+        if(argc != 0){
+            print_error(4);
+            exit(4);
+        }
+        char* tmp = new_tmp();
+        struct operand rop[2];
+        rop[0].type = VAR;
+        rop[0].value = tmp;
+        rop[1].type = SYM;
+        rop[1].value = "string";
+        print_instruction("READ", 2, rop);
+        return tmp;
+    }
+
+    // --- READ BOOL (return bool) ---
+    if(strcmp(name, "readBool") == 0){
+        if(argc != 0){
+            print_error(4);
+            exit(4);
+        }
+        char* tmp = new_tmp();
+        struct operand rop[2];
+        rop[0].type = VAR;
+        rop[0].value = tmp;
+        rop[1].type = SYM;
+        rop[1].value = "bool";
+        print_instruction("READ", 2, rop);
+        return tmp;
+    }
+
+    // If function not recognized, error
+    print_error(99);
+    exit(99);
+}
+
 
 static char* gen_paren(paren_node_ext* node){
     return generate_expression(node->inner);
