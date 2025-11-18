@@ -77,6 +77,7 @@ pack:
 	cp main.c odevzdani
 	cp rozdeleni.txt odevzdani
 	cp rozsireni.txt odevzdani
+	cp dokumentace.pdf odevzdani
 	rm odevzdani/README.md
 	rm odevzdani/scanner_tests.c
 	rm odevzdani/symtable_tests.c
@@ -117,6 +118,7 @@ clean:
 	rm -f odevzdani/*.h
 	rm -f odevzdani/*.o
 	rm -f odevzdani/*.txt
+	rm -f odevzdani/*.pdf
 
 zip: 
 	rm -f *.zip
