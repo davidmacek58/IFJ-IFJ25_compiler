@@ -72,6 +72,8 @@ pack:
 	cp -r parser/* odevzdani
 	cp -r generator/* odevzdani
 	cp main.c odevzdani
+	cp rozdeleni.txt odevzdani
+	cp rozsireni.txt odevzdani
 	rm odevzdani/README.md
 	rm odevzdani/scanner_tests.c
 	rm odevzdani/symtable_tests.c
@@ -111,6 +113,7 @@ clean:
 	rm -f odevzdani/*.c
 	rm -f odevzdani/*.h
 	rm -f odevzdani/*.o
+	rm -f odevzdani/*.txt
 
 zip: 
 	rm -f *.zip
