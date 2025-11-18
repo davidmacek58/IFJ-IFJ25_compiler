@@ -53,23 +53,136 @@ static int new_label(){
 }
 
 static int tmp_counter = 0;
+static int declared_tmps = 0;
 
 //Function for creating new temporary value
 static char* new_tmp() {
+    int idx = tmp_counter++;
     char buffer[32];
-    snprintf(buffer, sizeof(buffer), "LF@%%tmp%d", tmp_counter++);
+    snprintf(buffer, sizeof(buffer), "LF@%%tmp%d", idx);
 
-    char* out = malloc(strlen(buffer) + 1);
+    // allocate returned name (caller will free)
+    char *out = malloc(strlen(buffer) + 1);
+    if (!out) {
+        print_error(99);
+        exit(99);
+    }
     strcpy(out, buffer);
 
-    struct operand op[1];
-    op[0].type = VAR;
-    op[0].value = out;
+    // pokud tento index ještě nebyl deklarovaný, vytiskneme DEFVAR
+    // a aktualizujeme declared_tmps
+    if (idx >= declared_tmps) {
+        // vytvoříme string pro DEFVAR (stejně jako jinde)
+        char *varname = malloc(strlen(buffer) + 1);
+        if (!varname) {
+            free(out);
+            print_error(99);
+            exit(99);
+        }
+        strcpy(varname, buffer);
 
-    print_instruction("DEFVAR", 1, op);
+        struct operand op[1];
+        op[0].type = VAR;
+        op[0].value = varname;
+
+        print_instruction("DEFVAR", 1, op);
+
+        free(varname);
+
+        declared_tmps = idx + 1;
+    }
 
     return out;
 }
+
+static int count_tmps_in_expression(ast_node_ext* exp) {
+    if (!exp) return 0;
+
+    switch (exp->type) {
+        case EXP_NUMBER_EXT:
+        case EXP_BOOL_EXT:
+        case EXP_NULL_EXT:
+        case EXP_LOCAL_ID_EXT:
+        case EXP_GLOBAL_ID_EXT:
+        case EXP_STRING_EXT:
+            return 0; // nealokují temp
+
+        case EXP_UNARY_OP_EXT:
+            // unary vždy generuje EXACTLY 1 temp
+            return 1 + count_tmps_in_expression(((unary_op_node_ext*)exp)->operand);
+
+        case EXP_BINARY_OP_EXT:
+            // binary generuje EXACTLY 2 temp: op_type + result
+            return 2 +
+                count_tmps_in_expression(((binary_op_node_ext*)exp)->left) +
+                count_tmps_in_expression(((binary_op_node_ext*)exp)->right);
+
+        case EXP_PAREN_EXT:
+            return count_tmps_in_expression(((paren_node_ext*)exp)->inner);
+
+        case EXP_IFJ_CALL_EXT:
+            // write() generuje 1 temp; read() také 1 temp
+            // jako zjednodušení vrátíme 1
+            {
+                int args = 0;
+                ast_argument_node_ext* a = ((ifj_call_node_ext*)exp)->args_head;
+                while(a) {
+                    args += count_tmps_in_expression(a->exp);
+                    a = a->next;
+                }
+                return 1 + args;
+            }
+
+        case EXP_FUNC_CALL_EXT:
+            {
+                int total = 1; // volání vrací temp
+                ast_argument_node_ext* a = ((function_call_node_ext*)exp)->args_head;
+                while(a) {
+                    total += count_tmps_in_expression(a->exp);
+                    a = a->next;
+                }
+                return total;
+            }
+
+        default:
+            return 0;
+    }
+}
+
+static int count_tmps_in_statement(ast_statement_node_ext* st) {
+    if (!st) return 0;
+
+    switch(st->type) {
+        case STA_ASSIGNMENT_EXT:
+            return count_tmps_in_expression(((assignment_node_ext*)st)->expr);
+
+        case STA_IF_EXT:
+        {
+            if_node_ext* n = (if_node_ext*)st;
+            return count_tmps_in_expression(n->cond)
+                 + count_tmps_in_statement(n->true_b)
+                 + count_tmps_in_statement(n->false_b);
+        }
+
+        case STA_WHILE_EXT:
+        {
+            while_node_ext* n = (while_node_ext*)st;
+            // smyčka NEobsahuje svoje dítě v generaci – jen analyzujeme block
+            return count_tmps_in_expression(n->cond)
+                 + count_tmps_in_statement(n->block);
+        }
+
+        case STA_EXPRESSION_STATEMENT_EXT:
+            return count_tmps_in_expression(((expression_statement_node_ext*)st)->exp);
+
+        case STA_BLOCK_ONELINE_EXT:
+            return count_tmps_in_expression(((block_oneline_node_ext*)st)->expr);
+
+        default:
+            return 0;
+    }
+}
+
 
 static program_node_ext* current_program = NULL;
 
@@ -324,65 +437,72 @@ static void gen_return(return_node_ext* node){
 }
 
 static void gen_while(while_node_ext* node){
-    if(node == NULL || node->cond == NULL){
-        print_error(99);
-        exit(99);
+    if(!node || !node->cond) { 
+        print_error(99); 
+        exit(99); 
     }
 
-    int id = new_label();
+    // 1) Zapamatovat si začátek tempů pro tento while
+    int start_tmp = tmp_counter;
 
+    // 2) Spočítat počet potřebných tempů
+    int need =
+        count_tmps_in_expression(node->cond) +
+        count_tmps_in_statement(node->block);
+
+    // 3) Před-deklarovat temp proměnné
+    int target = start_tmp + need;
+
+    while (declared_tmps < target) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "LF@%%tmp%d", declared_tmps);
+
+        struct operand op[1];
+        op[0].type = VAR;
+        op[0].value = strdup(buf);
+
+        print_instruction("DEFVAR", 1, op);
+        declared_tmps++;
+    }
+
+    // 4) Reset temp_counter → smyčka bude používat POUZE předem deklarované tempy
+    tmp_counter = start_tmp;
+
+    // 5) Generování labelů
+    int id = new_label();
     char start_label[32];
     char end_label[32];
 
     snprintf(start_label, sizeof(start_label), "$WHILE_START%d", id);
     snprintf(end_label, sizeof(end_label), "$WHILE_END%d", id);
 
-    //
-    // 1) Evaluate condition ONCE to emit DEFVARs BEFORE LOOP START
-    //
-    char* dummy = generate_expression(node->cond);
-    if(dummy) free(dummy);
+    // LABEL start
+    struct operand op_start[1] = {{LABEL, start_label}};
+    print_instruction("LABEL", 1, op_start);
 
-    //
-    // 2) Now place start label
-    //
-    struct operand lbl_start[1] = { {LABEL, start_label} };
-    print_instruction("LABEL", 1, lbl_start);
-
-    //
-    // 3) Evaluate condition AGAIN for actual check
-    //
+    // 6) Vyhodnocení podmínky
     char* cond = generate_expression(node->cond);
 
-    // JUMPIFEQ end cond bool@false
-    struct operand jump_ops[3] = {
+    struct operand jump_op[3] = {
         {LABEL, end_label},
         {SYM, cond},
         {SYM, "bool@false"}
     };
-    print_instruction("JUMPIFEQ", 3, jump_ops);
+    print_instruction("JUMPIFEQ", 3, jump_op);
 
     free(cond);
 
-    //
-    // 4) BODY
-    //
-    if(node->block){
+    // 7) Tělo smyčky
+    if(node->block)
         generate_statement(node->block);
-    }
 
-    //
-    // 5) Jump back to start
-    //
-    struct operand back[1] = { {LABEL, start_label} };
+    // 8) Skok zpět
+    struct operand back[1] = {{LABEL, start_label}};
     print_instruction("JUMP", 1, back);
 
-    //
-    // 6) End label
-    //
-    struct operand lbl_end[1] = { {LABEL, end_label} };
-    print_instruction("LABEL", 1, lbl_end);
-
+    // 9) LABEL end
+    struct operand op_end[1] = {{LABEL, end_label}};
+    print_instruction("LABEL", 1, op_end);
 }
 
 static void gen_var_decl(var_decl_node_ext* node){
