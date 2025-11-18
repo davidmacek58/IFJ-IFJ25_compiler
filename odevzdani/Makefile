@@ -1,3 +1,7 @@
+#Projekt: Prekladac jazyka IFJ25
+#Soubor: stack.c
+#Autori: xmacekd00 (David Macek),
+
 CC = gcc
 CFLAGS = -std=c99 -Wall -Wextra
 TARGET=ifj25

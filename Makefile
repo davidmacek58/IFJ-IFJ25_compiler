@@ -1,3 +1,6 @@
+#Projekt: Prekladac jazyka IFJ25
+#Soubor: stack.c
+#Autori: xmacekd00 (David Macek),xschorj00 (Jan Schoř)
 
 # variables
 .DEFAULT_GOAL := ifj
@@ -67,10 +70,13 @@ $(BUILD_DIR)/expression_parser.o: parser/expression_parser.c parser/expression_p
 
 pack:
 	cp -r symtable/* odevzdani
-	cp -r semantic-analyzer/* odevzdani
+	cp -r semantic_analyzer/* odevzdani
 	cp -r scanner/* odevzdani
 	cp -r parser/* odevzdani
 	cp -r generator/* odevzdani
+	cp main.c odevzdani
+	cp rozdeleni.txt odevzdani
+	cp rozsireni.txt odevzdani
 	rm odevzdani/README.md
 	rm odevzdani/scanner_tests.c
 	rm odevzdani/symtable_tests.c
@@ -110,6 +116,7 @@ clean:
 	rm -f odevzdani/*.c
 	rm -f odevzdani/*.h
 	rm -f odevzdani/*.o
+	rm -f odevzdani/*.txt
 
 zip: 
 	rm -f *.zip
