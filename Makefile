@@ -71,6 +71,7 @@ pack:
 	cp -r scanner/* odevzdani
 	cp -r parser/* odevzdani
 	cp -r generator/* odevzdani
+	cp main.c odevzdani
 	rm odevzdani/README.md
 	rm odevzdani/scanner_tests.c
 	rm odevzdani/symtable_tests.c
