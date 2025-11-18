@@ -215,7 +215,6 @@ static bool has_return(ast_statement_node_ext* st)
     return false;
 }
 
-
 static program_node_ext* current_program = NULL;
 
 /*
@@ -629,8 +628,21 @@ static void gen_block_oneline(block_oneline_node_ext* node){
 
 }
 
-static void gen_class(class_node_ext* node){
+static void gen_class(class_node_ext* node) {
+    if (node == NULL) {
+        print_error(99);
+        exit(99);
+    }
 
+    // Class nemá v IFJcode25 žádnou reprezentaci
+    // Proto jen rekurzivně vygenerujeme její tělo
+
+    ast_statement_node_ext* st = node->block;
+
+    while (st != NULL) {
+        generate_statement(st);
+        st = st->next;
+    }
 }
 
 static void gen_func(function_node_ext* node)
@@ -686,13 +698,96 @@ static void gen_func(function_node_ext* node)
 }
 
 
-static void gen_getter(getter_node_ext* node){
+static void gen_getter(getter_node_ext* node) {
+    if (node == NULL) {
+        print_error(99);
+        exit(99);
+    }
 
+    // získáme jméno
+    const char* fname = NULL;
+
+    if (node->sym_entry && node->sym_entry->name) {
+        fname = node->sym_entry->name;      // sym_entry má být "get_x"
+    } else if (node->name_token.rt && node->name_token.rt->str) {
+        fname = node->name_token.rt->str;   // fallback
+    } else {
+        print_error(99);
+        exit(99);
+    }
+
+    char label_name[128];
+    snprintf(label_name, sizeof(label_name), "$%s", fname);
+
+    struct operand op[1] = {{LABEL, label_name}};
+    print_instruction("LABEL", 1, op);
+
+    // tělo getteru má být běžný blok
+    ast_statement_node_ext* st = node->block;
+    while (st != NULL) {
+        generate_statement(st);
+        st = st->next;
+    }
+
+    // implicitní návrat nil, pokud není return
+    if (!has_return(node->block)) {
+        struct operand push_nil[1] = {{SYM, "nil@nil"}};
+        print_instruction("PUSHS", 1, push_nil);
+        print_instruction("RETURN", 0, NULL);
+    }
 }
 
-static void gen_setter(setter_node_ext* node){
 
+static void gen_setter(setter_node_ext* node) {
+    if (node == NULL) {
+        print_error(99);
+        exit(99);
+    }
+
+    const char* fname = NULL;
+
+    if (node->sym_entry && node->sym_entry->name) {
+        fname = node->sym_entry->name;      // očekává se "set_x"
+    } else if (node->name_token.rt && node->name_token.rt->str) {
+        fname = node->name_token.rt->str;
+    } else {
+        print_error(99);
+        exit(99);
+    }
+
+    char label_name[128];
+    snprintf(label_name, sizeof(label_name), "$%s", fname);
+
+    struct operand op[1] = {{LABEL, label_name}};
+    print_instruction("LABEL", 1, op);
+
+    // definice parametru setteru
+    if (node->param && node->param->id && node->param->id->sym_entry) {
+
+        const char* pname = node->param->id->sym_entry->name;
+
+        char lf[128];
+        snprintf(lf, sizeof(lf), "LF@%s", pname);
+
+        struct operand dop[1] = {{VAR, lf}};
+        print_instruction("DEFVAR", 1, dop);
+    }
+
+    // tělo setteru
+    ast_statement_node_ext* st = node->block;
+    while (st != NULL) {
+        generate_statement(st);
+        st = st->next;
+    }
+
+    // implicitní return nil pokud není return
+    if (!has_return(node->block)) {
+        struct operand push_nil[1] = {{SYM, "nil@nil"}};
+        print_instruction("PUSHS", 1, push_nil);
+        print_instruction("RETURN", 0, NULL);
+    }
 }
+
 
 static void gen_expression_statement(expression_statement_node_ext* node){
     if(node == NULL || node->exp == NULL){
@@ -707,7 +802,17 @@ static void gen_expression_statement(expression_statement_node_ext* node){
 }
 
 static void gen_block(block_node_ext* node){
+    if (!node) {
+        print_error(99);
+        exit(99);
+    }
 
+    ast_statement_node_ext* st = node->statement_list;
+
+    while (st != NULL) {
+        generate_statement(st);
+        st = st->next;
+    }
 }
 
 //Expression genereting functions
