@@ -33,7 +33,6 @@ stack* stack_create() {
     }
 
     s->items = malloc(sizeof(void*) * STACK_INIT_CAPACITY);
-
     if (!s->items) {
         free(s);
         return NULL;

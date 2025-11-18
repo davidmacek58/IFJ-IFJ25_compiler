@@ -15,7 +15,7 @@
 static void generate_statement(ast_statement_node_ext* node);
 static char* generate_expression(ast_node_ext* exp);
 
-static void gen_assignment(expression_statement_node_ext* node);
+static void gen_assignment(assignment_node_ext* node);
 static void gen_if(if_node_ext* node);
 static void gen_return(return_node_ext* node);
 static void gen_while(while_node_ext* node);
@@ -23,6 +23,10 @@ static void gen_var_decl(var_decl_node_ext* node);
 static void gen_block_oneline(block_oneline_node_ext* node);
 static void gen_class(class_node_ext* node);
 static void gen_func(function_node_ext* node);
+static void gen_getter(getter_node_ext* node);
+static void gen_setter(setter_node_ext* node);
+static void gen_expression_statement(expression_statement_node_ext* node);
+static void gen_block(block_node_ext* node);
 
 static char* gen_number(number_node_ext* node);
 static char* gen_unary_op(unary_op_node_ext* node);
@@ -33,6 +37,7 @@ static char* gen_bool(bool_node_ext* node);
 static char* gen_null(null_node_ext* node);
 static char* gen_func_call(function_call_node_ext* node);
 static char* gen_string(string_node_ext* node);
+static char* gen_ifj_call(ifj_call_node_ext* node);
 static char* gen_paren(paren_node_ext* node);
 
 
@@ -48,24 +53,169 @@ static int new_label(){
 }
 
 static int tmp_counter = 0;
+static int declared_tmps = 0;
 
 //Function for creating new temporary value
 static char* new_tmp() {
+    int idx = tmp_counter++;
     char buffer[32];
-    snprintf(buffer, sizeof(buffer), "LF@%%tmp%d", tmp_counter++);
+    snprintf(buffer, sizeof(buffer), "LF@%%tmp%d", idx);
 
-    char* out = malloc(strlen(buffer) + 1);
+    // allocate returned name (caller will free)
+    char *out = malloc(strlen(buffer) + 1);
+    if (!out) {
+        print_error(99);
+        exit(99);
+    }
     strcpy(out, buffer);
 
-    struct operand op[1];
-    op[0].type = VAR;
-    op[0].value = out;
+    // pokud tento index ještě nebyl deklarovaný, vytiskneme DEFVAR
+    // a aktualizujeme declared_tmps
+    if (idx >= declared_tmps) {
+        // vytvoříme string pro DEFVAR (stejně jako jinde)
+        char *varname = malloc(strlen(buffer) + 1);
+        if (!varname) {
+            free(out);
+            print_error(99);
+            exit(99);
+        }
+        strcpy(varname, buffer);
 
-    print_instruction("DEFVAR", 1, op);
+        struct operand op[1];
+        op[0].type = VAR;
+        op[0].value = varname;
+
+        print_instruction("DEFVAR", 1, op);
+
+        free(varname);
+
+        declared_tmps = idx + 1;
+    }
 
     return out;
 }
 
+static int count_tmps_in_expression(ast_node_ext* exp) {
+    if (!exp) return 0;
+
+    switch (exp->type) {
+        case EXP_NUMBER_EXT:
+        case EXP_BOOL_EXT:
+        case EXP_NULL_EXT:
+        case EXP_LOCAL_ID_EXT:
+        case EXP_GLOBAL_ID_EXT:
+        case EXP_STRING_EXT:
+            return 0; // nealokují temp
+
+        case EXP_UNARY_OP_EXT:
+            // unary vždy generuje EXACTLY 1 temp
+            return 1 + count_tmps_in_expression(((unary_op_node_ext*)exp)->operand);
+
+        case EXP_BINARY_OP_EXT:
+            // binary generuje EXACTLY 2 temp: op_type + result
+            return 2 +
+                count_tmps_in_expression(((binary_op_node_ext*)exp)->left) +
+                count_tmps_in_expression(((binary_op_node_ext*)exp)->right);
+
+        case EXP_PAREN_EXT:
+            return count_tmps_in_expression(((paren_node_ext*)exp)->inner);
+
+        case EXP_IFJ_CALL_EXT:
+            // write() generuje 1 temp; read() také 1 temp
+            // jako zjednodušení vrátíme 1
+            {
+                int args = 0;
+                ast_argument_node_ext* a = ((ifj_call_node_ext*)exp)->args_head;
+                while(a) {
+                    args += count_tmps_in_expression(a->exp);
+                    a = a->next;
+                }
+                return 1 + args;
+            }
+
+        case EXP_FUNC_CALL_EXT:
+            {
+                int total = 1; // volání vrací temp
+                ast_argument_node_ext* a = ((function_call_node_ext*)exp)->args_head;
+                while(a) {
+                    total += count_tmps_in_expression(a->exp);
+                    a = a->next;
+                }
+                return total;
+            }
+
+        default:
+            return 0;
+    }
+}
+
+static int count_tmps_in_statement(ast_statement_node_ext* st) {
+    if (!st) return 0;
+
+    switch(st->type) {
+        case STA_ASSIGNMENT_EXT:
+            return count_tmps_in_expression(((assignment_node_ext*)st)->expr);
+
+        case STA_IF_EXT:
+        {
+            if_node_ext* n = (if_node_ext*)st;
+            return count_tmps_in_expression(n->cond)
+                 + count_tmps_in_statement(n->true_b)
+                 + count_tmps_in_statement(n->false_b);
+        }
+
+        case STA_WHILE_EXT:
+        {
+            while_node_ext* n = (while_node_ext*)st;
+            // smyčka NEobsahuje svoje dítě v generaci – jen analyzujeme block
+            return count_tmps_in_expression(n->cond)
+                 + count_tmps_in_statement(n->block);
+        }
+
+        case STA_EXPRESSION_STATEMENT_EXT:
+            return count_tmps_in_expression(((expression_statement_node_ext*)st)->exp);
+
+        case STA_BLOCK_ONELINE_EXT:
+            return count_tmps_in_expression(((block_oneline_node_ext*)st)->expr);
+
+        default:
+            return 0;
+    }
+}
+
+static bool has_return(ast_statement_node_ext* st)
+{
+    while (st) {
+        if (st->type == STA_RETURN_EXT)
+            return true;
+
+        // IF
+        if (st->type == STA_IF_EXT) {
+            if_node_ext* n = (if_node_ext*) st;
+            if (has_return(n->true_b) || has_return(n->false_b))
+                return true;
+        }
+
+        // WHILE
+        if (st->type == STA_WHILE_EXT) {
+            while_node_ext* n = (while_node_ext*) st;
+            if (has_return(n->block))
+                return true;
+        }
+
+        // BLOCK
+        if (st->type == STA_BLOCK_EXT) {
+            block_node_ext* n = (block_node_ext*) st;
+            if (has_return(n->statement_list))
+                return true;
+        }
+
+        st = st->next;
+    }
+    return false;
+}
+
+static program_node_ext* current_program = NULL;
 
 /*
 * ======================
@@ -76,6 +226,16 @@ static char* new_tmp() {
 void generator_init(){
     fprintf(stdout, ".IFJcode25 \n");
     fprintf(stdout, "# ---- start of generated code ---- \n");
+
+    struct operand main_label[1] = {
+        {LABEL, "$$main"}
+    };
+
+    print_instruction("JUMP", 1, main_label);
+    print_instruction("LABEL", 1, main_label);
+    print_instruction("CREATEFRAME", 0, NULL);
+    print_instruction("PUSHFRAME", 0, NULL);        
+
     return;
 }
 
@@ -90,6 +250,8 @@ void generate_program(program_node_ext* program){
         return;
     }
 
+    current_program = program;
+
     generator_init();
 
     ast_statement_node_ext* current_statement = program->start;
@@ -100,6 +262,7 @@ void generate_program(program_node_ext* program){
     }
 
     generator_finalize();
+    current_program = NULL;
     
     return;
 }
@@ -114,7 +277,7 @@ static void generate_statement(ast_statement_node_ext* node){
 
     switch (node->type){
         case STA_ASSIGNMENT_EXT:
-            gen_assignment((expression_statement_node_ext*) node);
+            gen_assignment((assignment_node_ext*) node);
             return;
         case STA_IF_EXT:
             gen_if((if_node_ext*) node);
@@ -136,6 +299,18 @@ static void generate_statement(ast_statement_node_ext* node){
             return;
         case STA_FUNC_EXT:
             gen_func((function_node_ext*) node);
+            return;
+        case STA_GETTER_EXT:
+            gen_getter((getter_node_ext*) node);
+            return;
+        case STA_SETTER_EXT:
+            gen_setter((setter_node_ext*) node);
+            return;
+        case STA_EXPRESSION_STATEMENT_EXT:
+            gen_expression_statement((expression_statement_node_ext*) node);
+            return;
+        case STA_BLOCK_EXT:
+            gen_block((block_node_ext*) node);
             return;
         case STA_PROGRAM_EXT:
             break;
@@ -165,6 +340,8 @@ static char* generate_expression(ast_node_ext* exp){
             return gen_func_call((function_call_node_ext*) exp);
         case EXP_STRING_EXT:
             return gen_string((string_node_ext*) exp);
+        case EXP_IFJ_CALL_EXT:
+            return gen_ifj_call((ifj_call_node_ext*) exp);
         case EXP_PAREN_EXT:
             return gen_paren((paren_node_ext*) exp);
         case EXP_TYPE_EXT:
@@ -197,7 +374,7 @@ static void gen_assignment(assignment_node_ext* node){
     char* right_side = generate_expression(node->expr);
     if(!left_side || !right_side) {
         free(left_side);
-        free(right_side);
+        free(right_side);   
         print_error(99);
         exit(99);
     }
@@ -287,7 +464,106 @@ static void gen_if(if_node_ext* node){
 }
 
 static void gen_return(return_node_ext* node){
+    if(node == NULL){
+        print_error(99);
+        exit(99);
+    }
 
+    /* 1) vyhodnotit výraz (nebo NULL) a dát ho na datový zásobník */
+    char* val = NULL;
+    if(node->exp != NULL){
+        val = generate_expression(node->exp); // alokuje string jako "int@..." nebo "LF@%tmpX"
+        if(!val){
+            print_error(99);
+            exit(99);
+        }
+    }
+
+    struct operand push_op[1];
+    if(val == NULL){
+        push_op[0].type = SYM;
+        push_op[0].value = "nil@nil";
+        print_instruction("PUSHS", 1, push_op);
+    } else {
+        push_op[0].type = SYM;
+        push_op[0].value = val;
+        print_instruction("PUSHS", 1, push_op);
+        free(val);
+    }
+
+    /* 2) uklidit lokální rámec funkce a vrátit se */
+    print_instruction("POPFRAME", 0, NULL);
+    print_instruction("RETURN", 0, NULL);
+}
+
+
+static void gen_while(while_node_ext* node){
+    if(!node || !node->cond) { 
+        print_error(99); 
+        exit(99); 
+    }
+
+    // 1) Zapamatovat si začátek tempů pro tento while
+    int start_tmp = tmp_counter;
+
+    // 2) Spočítat počet potřebných tempů
+    int need =
+        count_tmps_in_expression(node->cond) +
+        count_tmps_in_statement(node->block);
+
+    // 3) Před-deklarovat temp proměnné
+    int target = start_tmp + need;
+
+    while (declared_tmps < target) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "LF@%%tmp%d", declared_tmps);
+
+        struct operand op[1];
+        op[0].type = VAR;
+        op[0].value = strdup(buf);
+
+        print_instruction("DEFVAR", 1, op);
+        declared_tmps++;
+    }
+
+    // 4) Reset temp_counter → smyčka bude používat POUZE předem deklarované tempy
+    tmp_counter = start_tmp;
+
+    // 5) Generování labelů
+    int id = new_label();
+    char start_label[32];
+    char end_label[32];
+
+    snprintf(start_label, sizeof(start_label), "$WHILE_START%d", id);
+    snprintf(end_label, sizeof(end_label), "$WHILE_END%d", id);
+
+    // LABEL start
+    struct operand op_start[1] = {{LABEL, start_label}};
+    print_instruction("LABEL", 1, op_start);
+
+    // 6) Vyhodnocení podmínky
+    char* cond = generate_expression(node->cond);
+
+    struct operand jump_op[3] = {
+        {LABEL, end_label},
+        {SYM, cond},
+        {SYM, "bool@false"}
+    };
+    print_instruction("JUMPIFEQ", 3, jump_op);
+
+    free(cond);
+
+    // 7) Tělo smyčky
+    if(node->block)
+        generate_statement(node->block);
+
+    // 8) Skok zpět
+    struct operand back[1] = {{LABEL, start_label}};
+    print_instruction("JUMP", 1, back);
+
+    // 9) LABEL end
+    struct operand op_end[1] = {{LABEL, end_label}};
+    print_instruction("LABEL", 1, op_end);
 }
 
 static void gen_var_decl(var_decl_node_ext* node){
@@ -352,12 +628,191 @@ static void gen_block_oneline(block_oneline_node_ext* node){
 
 }
 
-static void gen_class(class_node_ext* node){
+static void gen_class(class_node_ext* node) {
+    if (node == NULL) {
+        print_error(99);
+        exit(99);
+    }
+
+    // Class nemá v IFJcode25 žádnou reprezentaci
+    // Proto jen rekurzivně vygenerujeme její tělo
+
+    ast_statement_node_ext* st = node->block;
+
+    while (st != NULL) {
+        generate_statement(st);
+        st = st->next;
+    }
+}
+
+static void gen_func(function_node_ext* node)
+{
+    if(node == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    /* jméno funkce */
+    const char* fname = NULL;
+    if(node->sym_entry && node->sym_entry->name){
+        fname = node->sym_entry->name;
+    }
+    else if(node->name_token.rt && node->name_token.rt->str){
+        fname = node->name_token.rt->str;
+    }
+    else {
+        print_error(99);
+        exit(99);
+    }
+
+    /* LABEL GF@<name> */
+    char flabel[256];
+    snprintf(flabel, sizeof(flabel), "$%s", fname);
+    struct operand lop[1] = { {LABEL, flabel} };
+    print_instruction("LABEL", 1, lop);
+
+    /* 
+       NE: NEDĚLÁME PUSHFRAME tady! 
+       Parametry dodává caller přes TF + PUSHFRAME před CALL.
+       Také zde NEDĚLÁME DEFVAR LF@<param> — caller vytvořil proměnné při PUSHFRAME.
+    */
+
+    /* Vygenerujeme tělo funkce */
+    ast_statement_node_ext* cur = node->block;
+    while(cur){
+        generate_statement(cur);
+        cur = cur->next;
+    }
+
+    /* Pokud funkce nemá žádný return (has_return = false), musíme vrátit implicitní nil.
+       Před RETURN je nutné UDĚLAT POPFRAME (abychom uklidili LF a obnovili volající LF). */
+    if(!has_return(node->block)) {
+        struct operand push_nil[1];
+        push_nil[0].type = SYM;
+        push_nil[0].value = "nil@nil";
+        print_instruction("PUSHS", 1, push_nil);
+
+        print_instruction("POPFRAME", 0, NULL);
+        print_instruction("RETURN", 0, NULL);
+    }
+}
+
+
+static void gen_getter(getter_node_ext* node) {
+    if (node == NULL) {
+        print_error(99);
+        exit(99);
+    }
+
+    // získáme jméno
+    const char* fname = NULL;
+
+    if (node->sym_entry && node->sym_entry->name) {
+        fname = node->sym_entry->name;      // sym_entry má být "get_x"
+    } else if (node->name_token.rt && node->name_token.rt->str) {
+        fname = node->name_token.rt->str;   // fallback
+    } else {
+        print_error(99);
+        exit(99);
+    }
+
+    char label_name[128];
+    snprintf(label_name, sizeof(label_name), "$%s", fname);
+
+    struct operand op[1] = {{LABEL, label_name}};
+    print_instruction("LABEL", 1, op);
+
+    // tělo getteru má být běžný blok
+    ast_statement_node_ext* st = node->block;
+    while (st != NULL) {
+        generate_statement(st);
+        st = st->next;
+    }
+
+    // implicitní návrat nil, pokud není return
+    if (!has_return(node->block)) {
+        struct operand push_nil[1] = {{SYM, "nil@nil"}};
+        print_instruction("PUSHS", 1, push_nil);
+        print_instruction("RETURN", 0, NULL);
+    }
+}
+
+
+static void gen_setter(setter_node_ext* node) {
+    if (node == NULL) {
+        print_error(99);
+        exit(99);
+    }
+
+    const char* fname = NULL;
+
+    if (node->sym_entry && node->sym_entry->name) {
+        fname = node->sym_entry->name;      // očekává se "set_x"
+    } else if (node->name_token.rt && node->name_token.rt->str) {
+        fname = node->name_token.rt->str;
+    } else {
+        print_error(99);
+        exit(99);
+    }
+
+    char label_name[128];
+    snprintf(label_name, sizeof(label_name), "$%s", fname);
+
+    struct operand op[1] = {{LABEL, label_name}};
+    print_instruction("LABEL", 1, op);
+
+    // definice parametru setteru
+    if (node->param && node->param->id && node->param->id->sym_entry) {
+
+        const char* pname = node->param->id->sym_entry->name;
+
+        char lf[128];
+        snprintf(lf, sizeof(lf), "LF@%s", pname);
+
+        struct operand dop[1] = {{VAR, lf}};
+        print_instruction("DEFVAR", 1, dop);
+    }
+
+    // tělo setteru
+    ast_statement_node_ext* st = node->block;
+    while (st != NULL) {
+        generate_statement(st);
+        st = st->next;
+    }
+
+    // implicitní return nil pokud není return
+    if (!has_return(node->block)) {
+        struct operand push_nil[1] = {{SYM, "nil@nil"}};
+        print_instruction("PUSHS", 1, push_nil);
+        print_instruction("RETURN", 0, NULL);
+    }
+}
+
+
+static void gen_expression_statement(expression_statement_node_ext* node){
+    if(node == NULL || node->exp == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    char* tmp = generate_expression(node->exp);
+    if(tmp)
+        free(tmp); 
 
 }
 
-static void gen_func(function_call_node_ext* node){
+static void gen_block(block_node_ext* node){
+    if (!node) {
+        print_error(99);
+        exit(99);
+    }
 
+    ast_statement_node_ext* st = node->statement_list;
+
+    while (st != NULL) {
+        generate_statement(st);
+        st = st->next;
+    }
 }
 
 //Expression genereting functions
@@ -377,28 +832,28 @@ static char* gen_number(number_node_ext* node){
         long long int_value = (long long) intpart;
 
         //Finds length of the final string, then allocates memory for it
-        int allocSpace = snprintf(NULL, 0, "int@%lld", int_value);
+        int alloc_space = snprintf(NULL, 0, "int@%lld", int_value);
         //snprintf returns the string length without the "\0" character
         //space for character needs to be added manually
-        char* output = malloc((size_t) allocSpace + 1);
+        char* output = malloc((size_t) alloc_space + 1);
 
         if(!output){
             return NULL;
         }
 
-        snprintf(output, (size_t)allocSpace+1, "int@%lld", int_value);
+        snprintf(output, (size_t)alloc_space+1, "int@%lld", int_value);
         return output;
     }
     else{
 
-        int allocSpace = snprintf(NULL, 0, "float@%a", value);
-        char* output = malloc((size_t)allocSpace + 1);
+        int alloc_space = snprintf(NULL, 0, "float@%a", value);
+        char* output = malloc((size_t)alloc_space + 1);
 
         if(!output){
             return NULL;
         }
 
-        snprintf(output, (size_t)allocSpace+1, "float@%a", value);
+        snprintf(output, (size_t)alloc_space+1, "float@%a", value);
 
         return output;
     }
@@ -462,45 +917,47 @@ static char* gen_binary_op(binary_op_node_ext* node){
     char* instruction = NULL;
     bool negate = false;
 
-    switch(node->token.type){
-        case TT_PLUS:
-            char* op_type = new_tmp();
-            char* tmp = new_tmp();
+    char* op_type = new_tmp();
+    char* tmp = new_tmp();
 
-            struct operand type_ops[2] = {
+    
+    struct operand instr_ops[3] = {
+        {VAR, tmp},
+        {SYM, left_side},
+        {SYM, right_side}
+    };
+
+    switch(node->token.type){
+        case TT_PLUS:{
+
+            struct operand plus_type_ops[2] = {
                 {VAR, op_type},
                 {SYM, left_side}
-            };
+            };            
 
-            print_instruction("TYPE", 2, type_ops);
+            print_instruction("TYPE", 2, plus_type_ops);
 
-            int id = new_label();
+            int plus_id = new_label();
 
             char concat_label[32];
             char plus_end[32];
 
-            snprintf(concat_label, sizeof(concat_label), "$CONCAT%d", id);
-            snprintf(plus_end, sizeof(plus_end), "$BINARYEND%d", id);
+            snprintf(concat_label, sizeof(concat_label), "$CONCAT%d", plus_id);
+            snprintf(plus_end, sizeof(plus_end), "$BINARYEND%d", plus_id);
 
-            struct operand comp_ops[3] = {
+            struct operand plus_comp_ops[3] = {
                 {LABEL, concat_label},
                 {SYM, op_type},
                 {SYM, "string@string"}
             };
 
-            print_instruction("JUMPIFEQ", 3, comp_ops);
-
-            struct operand instr_ops[3] = {
-                {VAR, tmp},
-                {SYM, left_side},
-                {SYM, right_side}
-            };
+            print_instruction("JUMPIFEQ", 3, plus_comp_ops);
 
             print_instruction("ADD", 3, instr_ops);
 
-            struct operand jump_op[1] = {LABEL, plus_end};
+            struct operand plus_jump_op[1] = {LABEL, plus_end};
 
-            print_instruction("JUMP", 1, jump_op);
+            print_instruction("JUMP", 1, plus_jump_op);
             
             struct operand concat_label_op[1] = {LABEL, concat_label};
             
@@ -509,73 +966,63 @@ static char* gen_binary_op(binary_op_node_ext* node){
 
             //6) vytisknout end            
 
-            struct operand end_label_op[1] = {LABEL, plus_end};
-            print_instruction("LABEL", 1, end_label_op);
+            struct operand plus_end_label_op[1] = {LABEL, plus_end};
+            print_instruction("LABEL", 1, plus_end_label_op);
 
             free(op_type);
             free(left_side);
             free(right_side);
 
             return tmp;
-
+        }
         case TT_MINUS:
             instruction = "SUB";
             break;
         case TT_MUL:
             instruction = "MUL";
             break;
-        case TT_DIV:
-            char* tmp = new_tmp();
-            char* op_type = new_tmp();
-
-            struct operand type_ops[2] = {
+        case TT_DIV:{
+            struct operand div_type_ops[2] = {
                 {VAR, op_type},
                 {SYM, left_side}
             };
 
-            print_instruction("TYPE", 2, type_ops);
+            print_instruction("TYPE", 2, div_type_ops);
 
-            int id = new_label();
+            int div_id = new_label();
 
             char idiv_label[32];
             char div_end[32];
 
-            snprintf(idiv_label, sizeof(idiv_label), "$IDIV%d", id);
-            snprintf(div_end, sizeof(div_end), "$BINARYEND%d", id);
+            snprintf(idiv_label, sizeof(idiv_label), "$IDIV%d", div_id);
+            snprintf(div_end, sizeof(div_end), "$BINARYEND%d", div_id);
 
-            struct operand comp_ops[3] = {
+            struct operand div_comp_ops[3] = {
                 {LABEL, idiv_label},
                 {SYM, op_type},
                 {SYM, "string@int"}
             };
 
-            print_instruction("JUMPIFEQ", 3, comp_ops);
-
-            struct operand instr_ops[3] = {
-                {VAR, tmp},
-                {SYM, left_side},
-                {SYM, right_side}
-            };
-
-            struct operand jump_op[1] = {LABEL, div_end};
+            print_instruction("JUMPIFEQ", 3, div_comp_ops);
+            struct operand div_jump_op[1] = {LABEL, div_end};
 
             print_instruction("DIV", 3, instr_ops);
-            print_instruction("JUMP", 1, jump_op);
+            print_instruction("JUMP", 1, div_jump_op);
             
             struct operand idiv_label_op[1] = {LABEL, idiv_label};
             print_instruction("LABEL", 1, idiv_label_op);
             print_instruction("IDIV", 3, instr_ops);
        
 
-            struct operand end_label_op[1] = {LABEL, div_end};
-            print_instruction("LABEL", 1, end_label_op);
+            struct operand div_end_label_op[1] = {LABEL, div_end};
+            print_instruction("LABEL", 1, div_end_label_op);
 
             free(op_type);
             free(left_side);
             free(right_side);
 
-
             return tmp;
+        }
         case TT_EQUAL:
             instruction ="EQ";
             break;
@@ -611,8 +1058,6 @@ static char* gen_binary_op(binary_op_node_ext* node){
         exit(99);
 
     }
-
-    char* tmp = new_tmp();
 
     struct operand op[3];
     op[0].type = VAR;
@@ -655,19 +1100,7 @@ static char* gen_local_id(local_id_node_ext* node){
     }
 
     const char* name = node->sym_entry->name;
-    const char* prefix;
-
-    switch(node->sym_entry->item_type){
-        case ST_GLOBAL_VAR:
-            prefix = "GF@";
-            break;
-        case ST_LOCAL_VAR:
-        case ST_FUNCT_PARAM:
-            prefix = "LF@";
-            break;
-        default:
-            prefix = "GF@";
-    }
+    const char* prefix = "LF@";
 
     size_t prefix_len = strlen(prefix);
     size_t name_len = strlen(name);
@@ -685,7 +1118,33 @@ static char* gen_local_id(local_id_node_ext* node){
 }
 
 static char* gen_global_id(global_id_node_ext* node){
-    
+    if(node == NULL || node->sym_entry == NULL || node->sym_entry->name == NULL){
+        char *nil_return = malloc(8);
+        if(!nil_return){
+            print_error(99);
+            exit(99);
+        }
+        memcpy(nil_return, "nil@nil", 8);
+        return nil_return;
+    }
+
+    const char* prefix = "GF@";
+    const char* name = node->sym_entry->name;
+
+    size_t prefix_len = strlen(prefix);
+    size_t name_len = strlen(name);
+
+    char* out = malloc(name_len + prefix_len + 1);
+    if(!out){
+        print_error(99);
+        exit(99);
+    }
+
+    memcpy(out, prefix, prefix_len);
+    memcpy(out + prefix_len, name, name_len);
+    out[prefix_len + name_len] = '\0';
+
+    return out;
 }
 
 //Function which takes bool literal node and generates bool@ expression, ready for ifjcode output
@@ -736,11 +1195,315 @@ static char* gen_null(null_node_ext* node){
 }
 
 static char* gen_func_call(function_call_node_ext* node){
+    if(node == NULL || node->id_node == NULL || node->id_node->sym_entry == NULL){
+        print_error(99);
+        exit(99);
+    }
 
+    /* název funkce */
+    const char* func_name = node->id_node->sym_entry->name;
+    if(!func_name){
+        print_error(99);
+        exit(99);
+    }
+
+    /* najdi definici funkce (pokud je dostupná) kvůli jménům parametrů */
+    function_node_ext* func_def = NULL;
+    if(current_program != NULL){
+        ast_statement_node_ext* cur = current_program->start;
+        while(cur != NULL){
+            if(cur->type == STA_FUNC_EXT){
+                function_node_ext* f = (function_node_ext*) cur;
+                if(f->sym_entry && f->sym_entry->name && strcmp(f->sym_entry->name, func_name) == 0){
+                    func_def = f;
+                    break;
+                }
+            }
+            cur = cur->next;
+        }
+    }
+
+    /* 1) CREATEFRAME (připravíme TF) */
+    print_instruction("CREATEFRAME", 0, NULL);
+
+    /* 2) pro každý argument: vyhodnotit -> DEFVAR TF@<paramName> -> MOVE TF@name <value> */
+    ast_argument_node_ext* arg = node->args_head;
+    int arg_index = 0;
+    while(arg != NULL){
+        /* vyhodnotit argument */
+        char* arg_value = generate_expression(arg->exp);
+        if(!arg_value){
+            print_error(99);
+            exit(99);
+        }
+
+        /* zjistit jméno parametru z definice, pokud existuje */
+        const char* pname = NULL;
+        if(func_def != NULL){
+            ast_param_node_ext* p = func_def->params;
+            int i = 0;
+            while(p != NULL && i < arg_index){
+                p = p->next; i++;
+            }
+            if(p != NULL && p->id && p->id->sym_entry && p->id->sym_entry->name){
+                pname = p->id->sym_entry->name;
+            }
+        }
+
+        /* připravit jméno proměnné ve TF, fallback na index pokud název není k dispozici */
+        char *tfname = NULL;
+        if(pname){
+            size_t tf_len = strlen("TF@") + strlen(pname) + 1;
+            tfname = malloc(tf_len);
+            if(!tfname){ free(arg_value); print_error(99); exit(99); }
+            snprintf(tfname, tf_len, "TF@%s", pname);
+        } else {
+            char buf[32];
+            snprintf(buf, sizeof(buf), "TF@%%arg%d", arg_index);
+            tfname = malloc(strlen(buf) + 1);
+            if(!tfname){ free(arg_value); print_error(99); exit(99); }
+            strcpy(tfname, buf);
+        }
+
+        /* DEFVAR TF@... */
+        struct operand defop[1];
+        defop[0].type = VAR;
+        defop[0].value = tfname;
+        print_instruction("DEFVAR", 1, defop);
+
+        /* MOVE TF@... <arg_value> */
+        struct operand mv[2];
+        mv[0].type = VAR;
+        mv[0].value = tfname;
+        mv[1].type = SYM;
+        mv[1].value = arg_value;
+        print_instruction("MOVE", 2, mv);
+
+        free(tfname);
+        free(arg_value);
+
+        arg = arg->next;
+        arg_index++;
+    }
+
+    /* 3) PUSHFRAME (přenese TF -> LF, parametrům jsou nyní dostupné jako LF@<name>) */
+    print_instruction("PUSHFRAME", 0, NULL);
+
+    /* 4) CALL GF@<func_name> */
+    char labelbuf[256];
+    snprintf(labelbuf, sizeof(labelbuf), "$%s", func_name);
+    struct operand callop[1];
+    callop[0].type = LABEL;
+    callop[0].value = labelbuf;
+    print_instruction("CALL", 1, callop);
+
+    /* 5) vyzvedneme návratovou hodnotu pomocí POPS do nového tempu */
+    char* ret = new_tmp(); /* new_tmp zajistí DEFVAR LF@%tmpX při prvním použití */
+    struct operand popsop[1];
+    popsop[0].type = VAR;
+    popsop[0].value = ret;
+    print_instruction("POPS", 1, popsop);
+
+    return ret;
 }
 
 static char* gen_string(string_node_ext* node){
+    if(node == NULL || node->str == NULL){
+        char *nil_return = malloc(8);
+        if (!nil_return){
+            return NULL;
+        }
+        memcpy(nil_return, "nil@nil", 8);
+        return nil_return;
+    }
 
+    const char* in = node->str;
+    size_t in_len = strlen(in);
+
+    unsigned upper_printable_bound = 126;
+    unsigned lower_printable_bound = 32;
+
+    size_t string_len = 0;
+    for(size_t i = 0; i < in_len; i++){
+        unsigned char c = (unsigned char) in[i];
+
+        if(c >= lower_printable_bound && c <=upper_printable_bound && c != '"' && c != '\\'){
+            string_len++;
+        }else{
+            string_len +=4;
+        }
+    }
+
+    const char* prefix = "string@";
+
+    size_t prefix_len = strlen(prefix);
+    size_t total_len = prefix_len + string_len + 1;
+
+    char* out = malloc(total_len);
+    if(!out){
+        print_error(99);
+        exit(99);
+    }
+
+    char *p = out;
+    memcpy(p, prefix, prefix_len);
+    p+= prefix_len;
+
+    for(size_t i = 0; i < in_len; i++){
+        unsigned char c = (unsigned char)in[i];
+        if(c >= lower_printable_bound && c <= upper_printable_bound && c != '"' && c != '\\'){
+            *p++ = (char) c;
+        }else{
+            int written = snprintf(p, 5, "\\%03u", (unsigned)c);
+            if(written != 4){
+                free(out);
+                print_error(99);
+                exit(99);
+            }
+            p+= 4;
+        }
+    }
+
+    *p = '\0';
+
+    return out;
+}
+
+static char* gen_ifj_call(ifj_call_node_ext* node){
+    if(node == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    if(node->func_name_token.rt == NULL || node->func_name_token.rt->str == NULL){
+        print_error(99);
+        exit(99);
+    }
+
+    const char* rawname = node->func_name_token.rt->str;
+
+    /* tolerate names like "Ifj.write" or just "write" */
+    const char* name = rawname;
+    if(strncmp(rawname, "Ifj.", 4) == 0){
+        name = rawname + 4;
+    }
+
+    // Helper: count args
+    int argc = 0;
+    ast_argument_node_ext* a = node->args_head;
+    while(a){
+        argc++;
+        a = a->next;
+    }
+
+// --- WRITE (one argument, no meaningful return) ---
+    if(strcmp(name, "write") == 0){
+        if(argc != 1){
+            print_error(4); // wrong number of params
+            exit(4);
+        }
+
+        // evaluate argument
+        ast_argument_node_ext* arg = node->args_head;
+        char* val = generate_expression(arg->exp);
+        if(!val){
+            print_error(99);
+            exit(99);
+        }
+
+        // WRITE value
+        struct operand wop[1];
+        wop[0].type = SYM;
+        wop[0].value = val;
+        print_instruction("WRITE", 1, wop);
+
+        free(val);
+
+        // AUTOMATICKÝ NEWLINE — přidáme vždy
+        struct operand nl[1];
+        nl[0].type = SYM;
+        nl[0].value = "string@\\010";
+        print_instruction("WRITE", 1, nl);
+
+        // write returns no real value
+        char* tmp = new_tmp();
+        struct operand mv[2];
+        mv[0].type = VAR;
+        mv[0].value = tmp;
+        mv[1].type = SYM;
+        mv[1].value = "nil@nil";
+        print_instruction("MOVE", 2, mv);
+
+        return tmp;
+    }
+
+    // --- READ INT / aliases: readInt, inputi, readNum (return int) ---
+    if(strcmp(name, "readInt") == 0 || strcmp(name, "inputi") == 0 || strcmp(name, "readNum") == 0){
+        if(argc != 0){
+            print_error(4);
+            exit(4);
+        }
+        char* tmp = new_tmp();
+        struct operand rop[2];
+        rop[0].type = VAR;
+        rop[0].value = tmp;
+        rop[1].type = SYM;
+        rop[1].value = "int";
+        print_instruction("READ", 2, rop);
+        return tmp;
+    }
+
+    // --- READ DOUBLE / alias inputf (return float) ---
+    if(strcmp(name, "readDouble") == 0 || strcmp(name, "inputf") == 0){
+        if(argc != 0){
+            print_error(4);
+            exit(4);
+        }
+        char* tmp = new_tmp();
+        struct operand rop[2];
+        rop[0].type = VAR;
+        rop[0].value = tmp;
+        rop[1].type = SYM;
+        rop[1].value = "float";
+        print_instruction("READ", 2, rop);
+        return tmp;
+    }
+
+    // --- READ STRING / alias inputs (return string) ---
+    if(strcmp(name, "readString") == 0 || strcmp(name, "inputs") == 0){
+        if(argc != 0){
+            print_error(4);
+            exit(4);
+        }
+        char* tmp = new_tmp();
+        struct operand rop[2];
+        rop[0].type = VAR;
+        rop[0].value = tmp;
+        rop[1].type = SYM;
+        rop[1].value = "string";
+        print_instruction("READ", 2, rop);
+        return tmp;
+    }
+
+    // --- READ BOOL (return bool) ---
+    if(strcmp(name, "readBool") == 0){
+        if(argc != 0){
+            print_error(4);
+            exit(4);
+        }
+        char* tmp = new_tmp();
+        struct operand rop[2];
+        rop[0].type = VAR;
+        rop[0].value = tmp;
+        rop[1].type = SYM;
+        rop[1].value = "bool";
+        print_instruction("READ", 2, rop);
+        return tmp;
+    }
+
+    // If function not recognized, error
+    print_error(99);
+    exit(99);
 }
 
 static char* gen_paren(paren_node_ext* node){

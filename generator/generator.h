@@ -9,8 +9,8 @@
 
 #include "instruction_table.h"
 #include "print_manager.h"
-#include "../semantic-analyzer/ast-ext.h"
-#include "../symtable/symtable.h"
+#include "ast_ext.h"
+#include "symtable.h"
 
 
 void generator_init(void);

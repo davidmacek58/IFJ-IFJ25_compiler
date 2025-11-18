@@ -62,7 +62,7 @@ static bool is_end(parser* p) {
     }
 }
 
-static bool reduce_stack(stack* exp_stack, stack* op_stack) {
+static int reduce_stack(stack* exp_stack, stack* op_stack) {
     token_t* op_token = (token_t*)stack_pop(op_stack);
     if (!op_token) return false;
 
@@ -71,10 +71,15 @@ static bool reduce_stack(stack* exp_stack, stack* op_stack) {
         if (!un_exp) {
             raw_token_dispose(op_token->rt);
             free(op_token);
-            return false;
+            return 1;
         }
 
         ast_node* new_exp = create_unary_op_node(*op_token, un_exp);
+        if (!new_exp) {
+            raw_token_dispose(op_token->rt);
+            free(op_token);
+            return 2;
+        }
         stack_push(exp_stack, new_exp);
 
     } else {
@@ -83,19 +88,23 @@ static bool reduce_stack(stack* exp_stack, stack* op_stack) {
         if (!left || !right) {
             raw_token_dispose(op_token->rt);
             free(op_token);
-            return false;
+            return 1;
         }
 
         ast_node* new_exp = create_binary_op_node(*op_token, left, right);
+        if (!new_exp) {
+            raw_token_dispose(op_token->rt);
+            free(op_token);
+            return 2;
+        }
         stack_push(exp_stack, new_exp);
     }
 
     free(op_token);
-    return true;
+    return 0;
 }
 
-static void free_on_fail(parser* p, stack* exp_stack, stack* op_stack, ast_node* result) {
-    p->error_flag = 1;
+static void free_on_fail(stack* exp_stack, stack* op_stack, ast_node* result) {
     while (!stack_is_empty(exp_stack)) {
         free_ast_expression(stack_pop(exp_stack));
     }
@@ -126,12 +135,17 @@ static ast_argument_node* parse_argument_list(parser* p) {
 
     while (true) {
         ast_node* arg_exp = parse_expression(p, LOC_ARGUMENT);
-        if (p->error_flag) {
+        if (p->parser_err_code) {
             free_argument_list(head);
             return NULL;
         }
 
         ast_argument_node* new_arg = create_argument_node(arg_exp);
+        if (!new_arg) {
+            free_argument_list(head);
+            return malloc_error(p);
+        }
+
         if (head == NULL) {
             head = current = new_arg;
         } else {
@@ -164,16 +178,12 @@ static ast_argument_node* parse_argument_list(parser* p) {
 
 ast_node* parse_expression(parser* p, expression_location loc) {
     stack* op_stack = stack_create();
-    stack* exp_stack = stack_create();
+    if (!op_stack) return malloc_error(p);
 
+    stack* exp_stack = stack_create();
     if (!op_stack) {
-        syntax_error(p, "Error making stack\n"); //! ERR
-        return NULL;
-    }
-    if (!exp_stack) {
-        syntax_error(p, "Error making stack\n"); //! ERR
         stack_dispose(op_stack);
-        return NULL;
+        return malloc_error(p);
     }
 
     ast_node* result = NULL;
@@ -216,6 +226,11 @@ ast_node* parse_expression(parser* p, expression_location loc) {
                 new_node = create_type_node(curr_token);
             }
 
+            if (!new_node) {
+                free_on_fail(exp_stack, op_stack, NULL);
+                return malloc_error(p);
+            }
+
             p->curr_token.rt = NULL;
 
             stack_push(exp_stack, new_node);
@@ -226,18 +241,29 @@ ast_node* parse_expression(parser* p, expression_location loc) {
             token_t id_token = p->curr_token;
             p->curr_token.rt = NULL;
             local_id_node* id_node = (local_id_node*)create_local_id_node(id_token);
+            if (!id_node) {
+                raw_token_dispose(id_token.rt);
+                free_on_fail(exp_stack, op_stack, NULL);
+                return malloc_error(p);
+            }
 
             next_token(p);
 
             if (p->curr_token.type == TT_LPAR) {
                 ast_argument_node* args = parse_argument_list(p);
-                if (p->error_flag) {
+                if (!args && p->parser_err_code) {
                     free_ast_expression((ast_node*)id_node);
-                    free_on_fail(p, exp_stack, op_stack, NULL);
-                    return NULL;
+                    free_on_fail(exp_stack, op_stack, NULL);
+                    return malloc_error(p);
                 }
 
                 ast_node* call_node = create_function_call_node(id_node, args);
+                if (!call_node) {
+                    free_ast_expression((ast_node*)id_node);
+                    free_argument_list(args);
+                    free_on_fail(exp_stack, op_stack, NULL);
+                    return malloc_error(p);
+                }
                 stack_push(exp_stack, call_node);
 
             } else {
@@ -250,7 +276,7 @@ ast_node* parse_expression(parser* p, expression_location loc) {
 
             if (p->curr_token.type != TT_DOT) {
                 syntax_error(p, "Expected '.' after 'Ifj'");
-                free_on_fail(p, exp_stack, op_stack, NULL);
+                free_on_fail(exp_stack, op_stack, NULL);
                 return NULL;
             }
 
@@ -258,7 +284,7 @@ ast_node* parse_expression(parser* p, expression_location loc) {
 
             if (p->curr_token.type != TT_LOCAL_ID) {
                 syntax_error(p, "Expected Ifj function name");
-                free_on_fail(p, exp_stack, op_stack, NULL);
+                free_on_fail(exp_stack, op_stack, NULL);
                 return NULL;
             }
 
@@ -267,19 +293,35 @@ ast_node* parse_expression(parser* p, expression_location loc) {
             next_token(p);
 
             ast_argument_node* args = parse_argument_list(p);
-
-            if (p->error_flag) {
+            if (!args && p->parser_err_code) {
                 raw_token_dispose(func_name_token.rt);
-                free_on_fail(p, exp_stack, op_stack, NULL);
+                free_on_fail(exp_stack, op_stack, NULL);
+                return malloc_error(p);
+            }
+
+            if (p->parser_err_code) {
+                raw_token_dispose(func_name_token.rt);
+                free_argument_list(args);
+                free_on_fail(exp_stack, op_stack, NULL);
                 return NULL;
             }
 
             ast_node* call_node = create_ifj_call_node(func_name_token, args);
+            if (!call_node) {
+                raw_token_dispose(func_name_token.rt);
+                free_argument_list(args);
+                free_on_fail(exp_stack, op_stack, NULL);
+                return malloc_error(p);
+            }
             stack_push(exp_stack, call_node);
 
         // Left par
         } else if (curr_token.type == TT_LPAR) {
             token_t* op_copy = malloc(sizeof(token_t));
+            if (!op_copy) {
+                free_on_fail(exp_stack, op_stack, NULL);
+                return malloc_error(p);
+            }
             *op_copy = curr_token;
             op_copy->rt = NULL;
 
@@ -294,22 +336,26 @@ ast_node* parse_expression(parser* p, expression_location loc) {
 
             if (paren_depth == 0) {
                 syntax_error(p, "Found ')' without '('");
-                free_on_fail(p, exp_stack, op_stack, NULL);
+                free_on_fail(exp_stack, op_stack, NULL);
                 return NULL;
             }
             paren_depth--;
 
             while (!stack_is_empty(op_stack) && ((token_t*)stack_top(op_stack))->type != TT_LPAR) {
-                if (!reduce_stack(exp_stack, op_stack)) {
+                int err_ret = reduce_stack(exp_stack, op_stack);
+                if (err_ret == 1) {
                     syntax_error(p, "Invalid expression inside parentheses"); //! ERR
-                    free_on_fail(p, exp_stack, op_stack, NULL);
+                    free_on_fail(exp_stack, op_stack, NULL);
                     return NULL;
+                } else if (err_ret == 2) {
+                    free_on_fail(exp_stack, op_stack, NULL);
+                    return malloc_error(p);
                 }
             }
 
             if (stack_is_empty(op_stack)) {
                 syntax_error(p, "Found ')' without '('"); //! ERR
-                free_on_fail(p, exp_stack, op_stack, NULL);
+                free_on_fail(exp_stack, op_stack, NULL);
                 return NULL;
             }
 
@@ -328,7 +374,7 @@ ast_node* parse_expression(parser* p, expression_location loc) {
                 p->curr_token.rt = NULL;
 
                 syntax_error(p, "Unknown token in expression"); // !ERR
-                free_on_fail(p, exp_stack, op_stack, NULL);
+                free_on_fail(exp_stack, op_stack, NULL);
                 return NULL;
             }
 
@@ -338,15 +384,23 @@ ast_node* parse_expression(parser* p, expression_location loc) {
 
                 if (top_prec < new_prec || (top_prec == new_prec && new_prec == PR_ASSIGN)) break;
                 
-                if (!reduce_stack(exp_stack, op_stack)) {
+                int err_ret = reduce_stack(exp_stack, op_stack);
+                if (err_ret == 1) {
                     syntax_error(p, "Invalid expression, missing operand for operator"); //! ERR
-                    free_on_fail(p, exp_stack, op_stack, NULL);
+                    free_on_fail(exp_stack, op_stack, NULL);
                     return NULL;
+                } else if (err_ret == 2) {
+                    free_on_fail(exp_stack, op_stack, NULL);
+                    return malloc_error(p);
                 }
 
             }
 
             token_t* op_copy = malloc(sizeof(token_t));
+            if (!op_copy) {
+                free_on_fail(exp_stack, op_stack, NULL);
+                return malloc_error(p);
+            }
             *op_copy = curr_token;
             p->curr_token.rt = NULL;
             stack_push(op_stack, op_copy);
@@ -357,14 +411,18 @@ ast_node* parse_expression(parser* p, expression_location loc) {
     while (!stack_is_empty(op_stack)) {
         if (((token_t*)stack_top(op_stack))->type == TT_LPAR) {
             syntax_error(p, "Missing ')' at the end of expression"); //! ERR
-            free_on_fail(p, exp_stack, op_stack, NULL);
+            free_on_fail(exp_stack, op_stack, NULL);
             return NULL;
         }
 
-        if (!reduce_stack(exp_stack, op_stack)) {
+        int err_ret = reduce_stack(exp_stack, op_stack);
+        if (err_ret == 1) {
             syntax_error(p, "Operator at the end missing operand"); //! ERR
-            free_on_fail(p, exp_stack, op_stack, NULL);
+            free_on_fail(exp_stack, op_stack, NULL);
             return NULL;
+        } else if (err_ret == 2) {
+            free_on_fail(exp_stack, op_stack, NULL);
+            return malloc_error(p);
         }
     }
 
@@ -372,7 +430,7 @@ ast_node* parse_expression(parser* p, expression_location loc) {
 
     if (result == NULL || !stack_is_empty(exp_stack)) {
         syntax_error(p, "Invalid expression, no expression or missing operator"); //! ERR
-        free_on_fail(p, exp_stack, op_stack, result);
+        free_on_fail(exp_stack, op_stack, result);
         return NULL;
     }
 

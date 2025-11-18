@@ -1,4 +1,4 @@
 generator_test.c
-notes.txt
-test.exe
-output.out
+*.txt
+*.ifjcode
+*.exe

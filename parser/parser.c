@@ -32,14 +32,22 @@ static ast_param_node* parse_parameter_list(parser* p);
 // Helpful functions
 void syntax_error(parser* p, const char* err_msg) {
     // Calling only first szntax error
-    if (p->error_flag) return;
-    p->error_flag = 1;
+    if (p->parser_err_code) return;
+    p->parser_err_code = 2;
 
-    fprintf(stderr, "Syntax error: %s, got token: %d", err_msg, p->curr_token.type); // !ERR
+    fprintf(stderr, "Syntax error: %s, got token: %d\n", err_msg, p->curr_token.type); // !ERR
+}
+
+void* malloc_error(parser* p) {
+    if (p->parser_err_code) return NULL;
+    p->parser_err_code = 99;
+
+    fprintf(stderr, "Internal error with malloc.\n");
+    return NULL;
 }
 
 void next_token(parser* p) {
-    if (p->error_flag) return;
+    if (p->parser_err_code) return;
 
     if (p->prev_token.rt != NULL) {
         raw_token_dispose(p->prev_token.rt);
@@ -51,13 +59,13 @@ void next_token(parser* p) {
     if (err_code != 0) {
         fprintf(stderr, "Lexical error: %d\n", err_code); // !ERR
 
-        p->error_flag = 1;
+        p->parser_err_code = err_code;
         p->curr_token.type = TT_END_OF_FILE;
     }
 }
 
 void process_token(parser* p, token_type expected_type) {
-    if (p->error_flag) return;
+    if (p->parser_err_code) return;
 
     if (p->curr_token.type == expected_type) {
         next_token(p);
@@ -76,8 +84,12 @@ static ast_statement_node* parse_statement_list(parser* p, token_type end_token)
     ast_statement_node* head = NULL;
     ast_statement_node* current = NULL;
 
-    while (p->curr_token.type != end_token && !p->error_flag) {
+    while (p->curr_token.type != end_token && !p->parser_err_code) {
         ast_statement_node* new_statement = parse_statement(p);
+        if (p->parser_err_code) {
+            free_ast_statement(head);
+            return NULL;
+        }
 
         if (new_statement) {
             if (head == NULL) {
@@ -94,7 +106,7 @@ static ast_statement_node* parse_statement_list(parser* p, token_type end_token)
 }
 
 static ast_statement_node* parse_statement(parser* p) {
-    if (p->error_flag) return NULL;
+    if (p->parser_err_code) return NULL;
 
     switch (p->curr_token.type) {
         case TT_KW_if:
@@ -136,22 +148,32 @@ static ast_statement_node* parse_if_statement(parser* p) {
     process_token(p, TT_KW_if);
     process_token(p, TT_LPAR);
     ast_node* condition = parse_expression(p, LOC_CONDITION);
+    if (!condition) return malloc_error(p);
     process_token(p, TT_RPAR); // TODO: EOL between ) and { ???
     process_token(p, TT_L_CURLY_BR);
 
     ast_statement_node* true_branch = parse_statement_list(p, TT_R_CURLY_BR);
+    if (p->parser_err_code) return NULL;
     process_token(p, TT_R_CURLY_BR);
 
     ast_statement_node* false_branch = NULL;
 
-    if (!p->error_flag && p->curr_token.type == TT_KW_else) {
+    if (!p->parser_err_code && p->curr_token.type == TT_KW_else) {
         next_token(p);
         process_token(p, TT_L_CURLY_BR);
         false_branch = parse_statement_list(p, TT_R_CURLY_BR);
+        if (p->parser_err_code) return NULL;
         process_token(p, TT_R_CURLY_BR);
     }
 
-    return create_if_node(condition, true_branch, false_branch);
+    ast_statement_node* if_node = create_if_node(condition, true_branch, false_branch);
+    if (!if_node) {
+        free_ast_expression(condition);
+        free_ast_statement(true_branch);
+        free_ast_statement(false_branch);
+        return malloc_error(p);
+    } 
+    return if_node;
 }
 
 static ast_statement_node* parse_return_statement(parser* p) {
@@ -160,35 +182,46 @@ static ast_statement_node* parse_return_statement(parser* p) {
 
     if (p->curr_token.type != TT_EOL && p->curr_token.type != TT_END_OF_FILE) {
         expr = parse_expression(p, LOC_GENERAL);
+        if (!expr) return malloc_error(p);
     }
     
     if (p->curr_token.type == TT_EOL) {
         process_token(p, TT_EOL);
     } else if (p->curr_token.type != TT_END_OF_FILE) {
         syntax_error(p, "Expected EOL or EOF after return statement");
+        return NULL;
     }
 
-    return create_return_node(expr);
+    ast_statement_node* return_node = create_return_node(expr);
+    if (!return_node) {
+        free_ast_expression(expr);
+        return malloc_error(p);
+    }
+
+    return return_node;
 }
 
 static ast_statement_node* parse_while_statement(parser* p) {
     process_token(p, TT_KW_while);
     process_token(p, TT_LPAR);
     ast_node* condition = parse_expression(p, LOC_CONDITION);
-
-    if (p->error_flag) {
-        free_ast_expression(condition);
-        return NULL;
-    }
+    if (!condition) return malloc_error(p);
 
     process_token(p, TT_RPAR); // TODO: EOL between ) and { ???
     process_token(p, TT_L_CURLY_BR);
 
     ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+    if (p->parser_err_code) return NULL;
 
     process_token(p, TT_R_CURLY_BR);
 
-    return create_while_node(condition, block);
+    ast_statement_node* node = create_while_node(condition, block);
+    if (!node) {
+        free_ast_expression(condition);
+        free_ast_statement(block);
+        return malloc_error(p);
+    }
+    return node;
 }
 
 static ast_statement_node* parse_var_statement(parser* p) {
@@ -204,6 +237,10 @@ static ast_statement_node* parse_var_statement(parser* p) {
     next_token(p);
 
     local_id_node* id_node = (local_id_node*)create_local_id_node(id_token);
+    if (!id_node) {
+        raw_token_dispose(id_token.rt);
+        return malloc_error(p);
+    }
 
     if (p->curr_token.type == TT_EOL) {
         process_token(p, TT_EOL);
@@ -213,7 +250,12 @@ static ast_statement_node* parse_var_statement(parser* p) {
         return NULL;
     }
 
-    return create_var_node(id_node);
+    ast_statement_node* node = create_var_node(id_node);
+    if (!node) {
+        free_ast_expression((ast_node*)id_node);
+        return malloc_error(p);
+    }
+    return node;
 }
 
 static ast_statement_node* parse_class_statement(parser* p) {
@@ -230,9 +272,19 @@ static ast_statement_node* parse_class_statement(parser* p) {
 
     process_token(p, TT_L_CURLY_BR);
     ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+    if (p->parser_err_code) {
+        raw_token_dispose(name_token.rt);
+        return NULL;
+    }
     process_token(p, TT_R_CURLY_BR);
 
-    return create_class_node(name_token, block);
+    ast_statement_node* node = create_class_node(name_token, block);
+    if (!node) {
+        raw_token_dispose(name_token.rt);
+        free_ast_statement(block);
+        return malloc_error(p);
+    }
+    return node;
 }
 
 static ast_statement_node* parse_static(parser* p) {
@@ -254,12 +306,18 @@ static ast_statement_node* parse_static(parser* p) {
     switch (p->curr_token.type) {
         case TT_LPAR: {
             ast_param_node* params = parse_parameter_list(p);
-
-            if (p->error_flag) {
+            if (!params && p->parser_err_code) {
                 raw_token_dispose(name_token.rt);
+                return malloc_error(p);
+            }
+
+            if (p->parser_err_code) {
+                raw_token_dispose(name_token.rt);
+                return NULL; // ?
             } else {
                 process_token(p, TT_L_CURLY_BR);
                 ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+                if (p->parser_err_code) return NULL;
                 process_token(p, TT_R_CURLY_BR);
                 created_node = create_function_node(name_token, params, block);
             }
@@ -269,6 +327,7 @@ static ast_statement_node* parse_static(parser* p) {
         case TT_L_CURLY_BR: {
             process_token(p, TT_L_CURLY_BR);
             ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+            if (p->parser_err_code) return NULL;
             process_token(p, TT_R_CURLY_BR);
 
             created_node = create_getter_node(name_token, block);
@@ -287,10 +346,15 @@ static ast_statement_node* parse_static(parser* p) {
                 p->curr_token.rt = NULL;
                 next_token(p);
                 local_id_node* param_node = (local_id_node*)create_local_id_node(param_token);
+                if (!param_node) {
+                    raw_token_dispose(name_token.rt);
+                    return malloc_error(p);
+                }
 
                 process_token(p, TT_RPAR);
                 process_token(p, TT_L_CURLY_BR);
                 ast_statement_node* block = parse_statement_list(p, TT_R_CURLY_BR);
+                if (p->parser_err_code) return NULL;
                 process_token(p, TT_R_CURLY_BR);
 
                 created_node = create_setter_node(name_token, param_node, block);
@@ -304,17 +368,14 @@ static ast_statement_node* parse_static(parser* p) {
         }
     }
 
-    p->in_func = previous_state;
+    p->in_func = previous_state;    
+    if (!created_node) return malloc_error(p);
     return created_node;
 }
 
 static ast_statement_node* parse_expression_statement(parser* p) {
     ast_node* exp = parse_expression(p, LOC_GENERAL);
-
-    if (p->error_flag) {
-        free_ast_expression(exp);
-        return NULL;
-    }
+    if (!exp) return NULL;
 
     if (p->curr_token.type == TT_EOL) {
         process_token(p, TT_EOL);
@@ -324,15 +385,24 @@ static ast_statement_node* parse_expression_statement(parser* p) {
         return NULL;
     }
 
-    return create_expression_statement_node(exp);
+    ast_statement_node* node = create_expression_statement_node(exp);
+    if (!node) {
+        free_ast_expression(exp);
+        return malloc_error(p);
+    }
+    return node;
+
 }
 
 static ast_statement_node* parse_block_statement(parser* p) {
     process_token(p, TT_L_CURLY_BR);
     ast_statement_node* list = parse_statement_list(p, TT_R_CURLY_BR);
+    if (p->parser_err_code) return NULL;
     process_token(p, TT_R_CURLY_BR);
 
-    return create_block_node(list);
+    ast_statement_node* node = create_block_node(list);
+    if (!node) return malloc_error(p);
+    return node;
 }
 
 
@@ -361,7 +431,15 @@ static ast_param_node* parse_parameter_list(parser* p) {
     next_token(p);
 
     local_id_node* param_id = (local_id_node*)create_local_id_node(param_token);
+    if (!param_id) {
+        free_param_list(head);
+        return malloc_error(p);
+    }
     ast_param_node* new_param = create_param_node(param_id);
+    if (!new_param) {
+        free_param_list(head);
+        return malloc_error(p);
+    }
     head = current = new_param;
 
     while (p->curr_token.type == TT_COMMA) {
@@ -378,7 +456,17 @@ static ast_param_node* parse_parameter_list(parser* p) {
         next_token(p);
 
         param_id = (local_id_node*)create_local_id_node(param_token);
+        if (!param_id) {
+            free_param_list(head);
+            return malloc_error(p);
+        }
+
         new_param = create_param_node(param_id);
+        if (!new_param) {
+            free_param_list(head);
+            return malloc_error(p);
+        }
+
         current->next = new_param;
         current = new_param;
     }
@@ -395,7 +483,7 @@ parser* parser_init(reader* r) {
     if (!p) return NULL;
 
     p->reader = r;
-    p->error_flag = 0;
+    p->parser_err_code = 0;
     p->in_func = false;
     p->curr_token.rt = NULL;
     p->prev_token.rt = NULL;
@@ -404,7 +492,7 @@ parser* parser_init(reader* r) {
     if (err_code != 0) {
         fprintf(stderr, "Lexical error: %d\n", err_code); // !ERR
 
-        p->error_flag = 1;
+        p->parser_err_code = err_code;
         p->curr_token.type = TT_END_OF_FILE;
     }
 
@@ -426,7 +514,7 @@ void parser_dispose(parser* p) {
 }
 
 ast_statement_node* parse(parser* p) {
-    if (p->error_flag) return NULL;
+    if (p->parser_err_code) return NULL;
 
     // Lexical error 1 rn
     // Check for important first line
@@ -471,11 +559,16 @@ ast_statement_node* parse(parser* p) {
     
 
     ast_statement_node* root = create_program_node();
+    if (!root) return malloc_error(p);
 
 
     ast_statement_node* main_statement = parse_statement(p);
+    if (!main_statement) {
+        free_ast_statement(root);
+        return NULL;
+    }
 
-    if (p->error_flag) {
+    if (p->parser_err_code) {
         free_ast_statement(main_statement);
         free_ast_statement(root);
         return NULL;
@@ -505,7 +598,7 @@ ast_statement_node* parse(parser* p) {
     ((program_node*)root)->start = main_statement;
 
 
-    if (p->error_flag) {
+    if (p->parser_err_code) {
         free_ast_statement(root);
         return NULL;
     }
