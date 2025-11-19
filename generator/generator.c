@@ -231,7 +231,6 @@ void generator_init(){
         {LABEL, "$$main"}
     };
 
-    print_instruction("JUMP", 1, main_label);
     print_instruction("LABEL", 1, main_label);
     print_instruction("CREATEFRAME", 0, NULL);
     print_instruction("PUSHFRAME", 0, NULL);        
@@ -665,6 +664,14 @@ static void gen_func(function_node_ext* node)
         exit(99);
     }
 
+    char buffer[128];
+    snprintf(buffer, sizeof(buffer), "$END_%s", fname);
+
+
+    char* f_end_name = buffer;
+    struct operand jump_op[1] = {{LABEL, f_end_name}};
+    print_instruction("JUMP", 1, jump_op);
+
     /* LABEL GF@<name> */
     char flabel[256];
     snprintf(flabel, sizeof(flabel), "$%s", fname);
@@ -695,8 +702,10 @@ static void gen_func(function_node_ext* node)
         print_instruction("POPFRAME", 0, NULL);
         print_instruction("RETURN", 0, NULL);
     }
-}
 
+    print_instruction("LABEL", 1, jump_op);
+
+}
 
 static void gen_getter(getter_node_ext* node) {
     if (node == NULL) {
@@ -736,7 +745,6 @@ static void gen_getter(getter_node_ext* node) {
         print_instruction("RETURN", 0, NULL);
     }
 }
-
 
 static void gen_setter(setter_node_ext* node) {
     if (node == NULL) {
@@ -787,7 +795,6 @@ static void gen_setter(setter_node_ext* node) {
         print_instruction("RETURN", 0, NULL);
     }
 }
-
 
 static void gen_expression_statement(expression_statement_node_ext* node){
     if(node == NULL || node->exp == NULL){
