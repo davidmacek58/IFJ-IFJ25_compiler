@@ -16,4 +16,6 @@ ast_statement_node_ext* build_statement_ext(semantic_context_t* ctx, ast_stateme
 
 ast_node_ext* build_expression_ext(semantic_context_t* ctx, ast_node* exp);
 
+ast_statement_node_ext* build_program(semantic_context_t* ctx, ast_statement_node* old);
+
 #endif // AST_BUILDER_EXT_H

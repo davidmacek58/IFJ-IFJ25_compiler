@@ -1,6 +1,3 @@
-#Projekt: Prekladac jazyka IFJ25
-#Soubor: stack.c
-#Autori: xmacekd00 (David Macek),xschorj00 (Jan Schoř)
 
 # variables
 .DEFAULT_GOAL := ifj
@@ -14,6 +11,11 @@ CFLAGS += -g
 CFLAGS += -Iparser
 CFLAGS += -Iscanner
 CFLAGS += -Isymtable
+# new from xkolaca00
+CFLAGS += -Isemantic_analyzer
+CFLAGS += -Igenerator
+CFLAGS += -Iinstruction_table
+CFLAGS += -Iprint_manager
 
 # boild dir (for .o files)
 BUILD_DIR = build
@@ -29,6 +31,15 @@ OBJS += $(BUILD_DIR)/symtable.o
 OBJS += $(BUILD_DIR)/stack.o
 OBJS += $(BUILD_DIR)/parser_stack.o
 OBJS += $(BUILD_DIR)/expression_parser.o
+
+# new from xkolaca00
+OBJS += $(BUILD_DIR)/semantic_analyzer.o
+OBJS += $(BUILD_DIR)/semantic_checks.o
+OBJS += $(BUILD_DIR)/ast_ext.o
+OBJS += $(BUILD_DIR)/ast_builder_ext.o
+OBJS += $(BUILD_DIR)/generator.o
+OBJS += $(BUILD_DIR)/instruction_table.o
+OBJS += $(BUILD_DIR)/print_manager.o
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
@@ -68,16 +79,34 @@ $(BUILD_DIR)/parser_stack.o: parser/parser_stack.c parser/parser_stack.h | $(BUI
 $(BUILD_DIR)/expression_parser.o: parser/expression_parser.c parser/expression_parser.h parser/parser.h parser/ast.h parser/parser_stack.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+#new from xkolaca00
+$(BUILD_DIR)/semantic_analyzer.o: semantic_analyzer/semantic_analyzer.c semantic_analyzer/semantic_analyzer.h semantic_analyzer/semantic_checks.h semantic_analyzer/semantic_errors.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/semantic_checks.o: semantic_analyzer/semantic_checks.c semantic_analyzer/semantic_checks.h semantic_analyzer/semantic_errors.h semantic_analyzer/semantic_analyzer.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/ast_ext.o: semantic_analyzer/ast_ext.c semantic_analyzer/ast_ext.h parser/ast.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/ast_builder_ext.o: semantic_analyzer/ast_builder_ext.c semantic_analyzer/ast_builder_ext.h parser/ast.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/generator.o: generator/generator.c generator/generator.h generator/generator.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+	
+$(BUILD_DIR)/instruction_table.o: generator/instruction_table.c generator/instruction_table.h generator/generator.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+	
+$(BUILD_DIR)/print_manager.o: generator/print_manager.c generator/print_manager.h generator/generator.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+	
 pack:
 	cp -r symtable/* odevzdani
 	cp -r semantic_analyzer/* odevzdani
 	cp -r scanner/* odevzdani
 	cp -r parser/* odevzdani
 	cp -r generator/* odevzdani
-	cp main.c odevzdani
-	cp rozdeleni odevzdani
-	cp rozsireni odevzdani
-	cp dokumentace.pdf odevzdani
 	rm odevzdani/README.md
 	rm odevzdani/scanner_tests.c
 	rm odevzdani/symtable_tests.c
@@ -117,9 +146,6 @@ clean:
 	rm -f odevzdani/*.c
 	rm -f odevzdani/*.h
 	rm -f odevzdani/*.o
-	rm -f odevzdani/rozsireni
-	rm -f odevzdani/rozdeleni
-	rm -f odevzdani/*.pdf
 
 zip: 
 	rm -f *.zip
