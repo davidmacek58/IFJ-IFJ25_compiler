@@ -520,7 +520,7 @@ static void gen_while(while_node_ext* node){
 
         struct operand op[1];
         op[0].type = VAR;
-        op[0].value = strdup(buf);
+        op[0].value = buf;
 
         print_instruction("DEFVAR", 1, op);
         declared_tmps++;
@@ -826,37 +826,26 @@ static char* gen_number(number_node_ext* node){
     double value = node->value;
     double intpart;
 
+    char buffer[64];
+
     //Decides if the value is int or float
     if(modf(value, &intpart) == 0.0){
-
         long long int_value = (long long) intpart;
-
-        //Finds length of the final string, then allocates memory for it
-        int alloc_space = snprintf(NULL, 0, "int@%lld", int_value);
-        //snprintf returns the string length without the "\0" character
-        //space for character needs to be added manually
-        char* output = malloc((size_t) alloc_space + 1);
-
-        if(!output){
-            return NULL;
-        }
-
-        snprintf(output, (size_t)alloc_space+1, "int@%lld", int_value);
-        return output;
+        sprintf(buffer, "int@%lld", int_value);
     }
     else{
-
-        int alloc_space = snprintf(NULL, 0, "float@%a", value);
-        char* output = malloc((size_t)alloc_space + 1);
-
-        if(!output){
-            return NULL;
-        }
-
-        snprintf(output, (size_t)alloc_space+1, "float@%a", value);
-
-        return output;
+        sprintf(buffer, "float@%g", value);
     }
+
+    char* output = malloc(strlen(buffer) + 1);
+    if(!output){
+        return NULL;
+    }
+
+    strcpy(output, buffer);
+    return output;
+
+
 }
 
 //Function which takes unary op node, checks if its ! and prints it
@@ -955,18 +944,18 @@ static char* gen_binary_op(binary_op_node_ext* node){
 
             print_instruction("ADD", 3, instr_ops);
 
-            struct operand plus_jump_op[1] = {LABEL, plus_end};
+            struct operand plus_jump_op[1] = {{LABEL, plus_end}};
 
             print_instruction("JUMP", 1, plus_jump_op);
             
-            struct operand concat_label_op[1] = {LABEL, concat_label};
+            struct operand concat_label_op[1] = {{LABEL, concat_label}};
             
             print_instruction("LABEL", 1, concat_label_op);
             print_instruction("CONCAT", 3, instr_ops);
 
             //6) vytisknout end            
 
-            struct operand plus_end_label_op[1] = {LABEL, plus_end};
+            struct operand plus_end_label_op[1] = {{LABEL, plus_end}};
             print_instruction("LABEL", 1, plus_end_label_op);
 
             free(op_type);
@@ -1004,17 +993,17 @@ static char* gen_binary_op(binary_op_node_ext* node){
             };
 
             print_instruction("JUMPIFEQ", 3, div_comp_ops);
-            struct operand div_jump_op[1] = {LABEL, div_end};
+            struct operand div_jump_op[1] = {{LABEL, div_end}};
 
             print_instruction("DIV", 3, instr_ops);
             print_instruction("JUMP", 1, div_jump_op);
             
-            struct operand idiv_label_op[1] = {LABEL, idiv_label};
+            struct operand idiv_label_op[1] = {{LABEL, idiv_label}};
             print_instruction("LABEL", 1, idiv_label_op);
             print_instruction("IDIV", 3, instr_ops);
        
 
-            struct operand div_end_label_op[1] = {LABEL, div_end};
+            struct operand div_end_label_op[1] = {{LABEL, div_end}};
             print_instruction("LABEL", 1, div_end_label_op);
 
             free(op_type);

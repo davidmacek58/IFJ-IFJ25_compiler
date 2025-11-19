@@ -26,7 +26,7 @@
 int print_instruction(char *instr_name, unsigned operand_count, struct operand operands[]){
     //finds instruction in instruction table
     struct instruction_spec *current_instr = NULL;
-    for(int i = 0; i < instruction_table_size; i++){
+    for(unsigned i = 0; i < instruction_table_size; i++){
         if(strcmp(instruction_table[i].name, instr_name) == 0){
             current_instr = &instruction_table[i];
             break;
@@ -44,7 +44,7 @@ int print_instruction(char *instr_name, unsigned operand_count, struct operand o
     }
 
     //Checks if all the operands are the correct type
-    for(int i = 0; i < operand_count; i++){
+    for(unsigned i = 0; i < operand_count; i++){
         if(current_instr->operand_types[i] != operands[i].type){
             return print_error(0);
         }
@@ -52,7 +52,7 @@ int print_instruction(char *instr_name, unsigned operand_count, struct operand o
 
     //if everything ok, prints the instruction on stdout
     fprintf(stdout, "%s", instr_name);
-    for(int i = 0; i < operand_count; i++){
+    for(unsigned i = 0; i < operand_count; i++){
         fprintf(stdout, " %s", operands[i].value);
     }
     fprintf(stdout, "\n");
