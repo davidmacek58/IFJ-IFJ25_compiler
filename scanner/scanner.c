@@ -1163,6 +1163,7 @@ int start_state(token_t* token, reader* reader, int current_char)
             break;
 
         case(CT_INVALID_CHAR):
+            fprintf(stderr,"Lexical error, invalid char with ascii value: %d\n",current_char);
             err_code=1;
             break;
 
