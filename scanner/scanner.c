@@ -353,7 +353,7 @@ int multi_line_comment_state(token_t* token, reader* reader)
         else if(c==EOF)
         {
             token->type=TT_INVALID;
-            fprintf(stderr,"Syntax error, unclosed multi-line string\n");
+            fprintf(stderr,"Lexical error, unclosed multi-line comment\n");
             return 1;
         }
     }
@@ -465,14 +465,14 @@ int add_hex_char(token_t* token, reader* reader)
         }
         else
         {
-            fprintf(stderr,"Syntax error, unexpected hex characted: %c, (expected-a-f/A-F/0-9)\n",c);
+            fprintf(stderr,"Lexical error, unexpected hex characted: %c, (expected-a-f/A-F/0-9)\n",c);
             rungetc(reader,c);
             return 1;
         }
     }
     else
     {
-        fprintf(stderr,"Syntax error, unexpected hex characted: %c, (expected-a-f/A-F/0-9)\n",c);
+        fprintf(stderr,"Lexical error, unexpected hex characted: %c, (expected-a-f/A-F/0-9)\n",c);
         rungetc(reader,c);
         return 1;
     }
@@ -515,7 +515,7 @@ int add_escape_char(token_t* token, reader* reader)
             break;
 
         default:
-            fprintf(stderr,"Syntax error, unexpected character in escape sequence: %c,(expected-\\/\"/n/t/r/x)\n",c);
+            fprintf(stderr,"Lexical error, unexpected character in escape sequence: %c,(expected-\\/\"/n/t/r/x)\n",c);
             rungetc(reader,c);
             return 1;
     }
@@ -543,7 +543,7 @@ int single_line_string_state(token_t* token, reader* reader, int c)
         }
         else
         {
-            fprintf(stderr,"Syntax error, unexpected character in string: %c\n",c);
+            fprintf(stderr,"Lexical error, unexpected character in string: %c\n",c);
             rungetc(reader,c);
             token->type=TT_INVALID;
             return 1;
@@ -650,7 +650,7 @@ int multi_line_string_state(token_t* token, reader* reader)
         }
         else
         {
-            fprintf(stderr,"Syntax error, unexpected character in multi-line string: %c\n",c);
+            fprintf(stderr,"Lexical error, unexpected character in multi-line string: %c\n",c);
             rungetc(reader,c);
             token->type=TT_INVALID;
             return 1;
@@ -745,7 +745,7 @@ int underscore_state(token_t* token,reader* reader)
         {
             rungetc(reader,c);
             token->type=TT_INVALID;
-            fprintf(stderr,"Syntax error, unexpected character after __, (expected-a-z/A-Z/0-9/_)\n");
+            fprintf(stderr,"Lexical error, unexpected character after __, (expected-a-z/A-Z/0-9/_)\n");
             return 1;
         }
     }
@@ -753,7 +753,7 @@ int underscore_state(token_t* token,reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
-        fprintf(stderr,"Syntax error, unexpected character after _ (expected-_)\n");
+        fprintf(stderr,"Lexical error, unexpected character after _ (expected-_)\n");
         return 1;
     }
 }
@@ -836,14 +836,20 @@ int add_exponent_digits(token_t* token, reader* reader)
         err_code=raw_token_addchar(token->rt,(char)c);
         if(err_code) return err_code;    
         c=rgetc(reader);
+        if(c<'0' || c>'9')
+        {
+            fprintf(stderr,"Lexical error, first character after sign in exponent has to be a number\n");
+            return 1;
+        }
     }
     else if(c<'0' || c>'9')
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
-        fprintf(stderr,"Syntax error, first character after exponent must be a number or a sign\n");
+        fprintf(stderr,"Lexical error, first character after exponent must be a number or a sign\n");
         return 1;
     }
+
     
     while(c>='0' && c<='9')
     {
@@ -870,7 +876,7 @@ int add_floating_point_digits(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
-        fprintf(stderr,"Syntax error, first character after decimal point must be a number\n");
+        fprintf(stderr,"Lexical error, first character after decimal point must be a number\n");
         return 1;
     }
     
@@ -945,7 +951,7 @@ int add_hex_uint(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
-        fprintf(stderr,"Syntax error, invalid hex character\n");
+        fprintf(stderr,"Lexical error, invalid hex character\n");
         return 1;
     }
     c=rgetc(reader);
@@ -989,7 +995,7 @@ int zero_num_state(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
-        fprintf(stderr,"Syntax error, invalid character after char 0 (expected-./e/E/x)\n");
+        fprintf(stderr,"Lexical error, invalid character after char 0 (expected-./e/E/x)\n");
         return 1;
     }
     else
@@ -1019,7 +1025,7 @@ int and_state(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
-        fprintf(stderr,"Syntax error, after & unexpected character (expected-&)\n");
+        fprintf(stderr,"Lexical error, after & unexpected character (expected-&)\n");
         return 1;
     }
     fprintf(stderr,"Compiler error (scanner), unexpected character in and state\n");
@@ -1045,7 +1051,7 @@ int or_state(token_t* token, reader* reader)
     {
         rungetc(reader,c);
         token->type=TT_INVALID;
-        fprintf(stderr,"Syntax error, after | unexpected character(expected-|)\n");
+        fprintf(stderr,"Lexical error, after | unexpected character(expected-|)\n");
         return 1;
     }
     fprintf(stderr,"Compiler error (scanner), unexpected character in or state\n");
