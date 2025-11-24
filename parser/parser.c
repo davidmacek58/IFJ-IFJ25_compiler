@@ -57,8 +57,6 @@ void next_token(parser* p) {
 
     int err_code = get_token(&(p->curr_token), p->reader);
     if (err_code != 0) {
-        fprintf(stderr, "Lexical error: %d\n", err_code); // !ERR
-
         p->parser_err_code = err_code;
         p->curr_token.type = TT_END_OF_FILE;
     }
@@ -490,8 +488,6 @@ parser* parser_init(reader* r) {
 
     int err_code = get_token(&(p->curr_token), p->reader);
     if (err_code != 0) {
-        fprintf(stderr, "Lexical error: %d\n", err_code); // !ERR
-
         p->parser_err_code = err_code;
         p->curr_token.type = TT_END_OF_FILE;
     }
@@ -516,7 +512,11 @@ void parser_dispose(parser* p) {
 ast_statement_node* parse(parser* p) {
     if (p->parser_err_code) return NULL;
 
-    // Lexical error 1 rn
+    // can start with EOL
+    while (p->curr_token.type == TT_EOL) {
+        next_token(p);
+    }
+
     // Check for important first line
     if (p->curr_token.type == TT_KW_import) {
         next_token(p);
