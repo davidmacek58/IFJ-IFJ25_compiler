@@ -144,6 +144,10 @@ static ast_statement_node* parse_statement(parser* p) {
 
 static ast_statement_node* parse_if_statement(parser* p) {
     process_token(p, TT_KW_if);
+    if (p->curr_token.type != TT_LPAR) {
+        syntax_error(p, "Expected expression in () after if kewword");
+        return NULL;  
+    }
     process_token(p, TT_LPAR);
     ast_node* condition = parse_expression(p, LOC_CONDITION);
     if (!condition) return malloc_error(p);
@@ -201,6 +205,10 @@ static ast_statement_node* parse_return_statement(parser* p) {
 
 static ast_statement_node* parse_while_statement(parser* p) {
     process_token(p, TT_KW_while);
+    if (p->curr_token.type != TT_LPAR) {
+        syntax_error(p, "Expected expression in () after while kewword");
+        return NULL;  
+    }
     process_token(p, TT_LPAR);
     ast_node* condition = parse_expression(p, LOC_CONDITION);
     if (!condition) return malloc_error(p);
