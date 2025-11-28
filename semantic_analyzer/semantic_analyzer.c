@@ -1,61 +1,96 @@
 
 /*
 *Projekt: Prekladac jazyka IFJ25
-*Soubor: semantic-analyzer.c
+*Soubor: semantic_analyzer.c
 *Autori: xkolaca00 (Adam Koláček),
 */
 
-#include "semantic_checks.h"
 #include "semantic_analyzer.h"
-#include "semantic_errors.h"
+#include "semantic_context.h"
+#include "builtins.h"
 #include "ast_builder_ext.h"
+#include "semantic_errors.h"
 #include <stdlib.h>
-#include <string.h>
+#include <stdio.h>
+#include <string.h> // Potřeba pro memset
 
-char* my_strdup(const char* s) {
-    if (!s) return NULL;
-    size_t len = strlen(s);
-    char* copy = malloc(len + 1);
-    if (!copy) return NULL;
-    memcpy(copy, s, len);
-    copy[len] = '\0';
-    return copy;
+// Pomocná funkce pro spočítání parametrů v definici funkce
+static int count_params(ast_param_node* params) {
+    int count = 0;
+    while (params != NULL) {
+        count++;
+        params = params->next;
+    }
+    return count;
 }
 
-// Přidání IFJ vestavěných funkcí (zadání vyžaduje)
-static void insert_builtin_functions(semantic_context_t* ctx)
-{
-    ST_data* print_fun = malloc(sizeof(ST_data));
-    print_fun->name = my_strdup("print");
-    print_fun->item_type = ST_IFJ_FUNCT;
-    //POTLACENI WARNINGU
-    (void)ctx;
-}
+/*
+*Projekt: Prekladac jazyka IFJ25
+*Soubor: semantic_analyzer.c
+*Autori: xkolaca00 (Adam Koláček),
+*/
 
-void init_semantic_context(semantic_context_t* ctx)
-{
-    scope_stack_init(&ctx->scopes);
+#include "semantic_analyzer.h"
+#include "semantic_context.h"
+#include "builtins.h"
+#include "ast_builder_ext.h"
+#include "semantic_errors.h"
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h> 
 
-    symtable_t global;
-    symtable_init(&global);
+// ... (funkce count_params zůstává stejná) ...
 
-    scope_stack_push(&ctx->scopes, global);
-    ctx->global_scope = global;
+program_node_ext* run_semantic_analysis(program_node* root) {
+    if (!root) return NULL;
 
-    insert_builtin_functions(ctx);
-}
+    semantic_context_t ctx; 
+    symtable_init(&ctx.global_tab);
+    
+    if (!scope_stack_init(&ctx.local_stack)) {
+        fprintf(stderr, "Interní chyba: Selhala inicializace zásobníku.\n");
+        exit(SEM_INTERNAL_ERROR);
+    }
+    
+    ctx.inside_loop = false;
+    ctx.current_func_name = NULL;
 
-semantic_error_t semantic_analyze(ast_statement_node* root, ast_statement_node_ext** out_ext) {
-    if (!root || !out_ext) return SEM_OK;
+    init_builtins(&ctx.global_tab);
 
-    semantic_context_t ctx = {0};
-    ctx.global_scope = NULL;
-    ctx.current_function = NULL;
-    ctx.current_class = NULL;
-    ctx.inside_function = 0;
+    ast_statement_node* current = root->start;
+    while (current != NULL) {
+        if (current->type == STA_FUNC) {
+            function_node* func = (function_node*)current;
+            
+            // --- OPRAVA ZDE ---
+            // Musíme dereferencovat pointer 'rt' abychom se dostali k 'str'
+            char* name = func->name_token.rt->str; 
+            // ------------------
 
-    // Build AST_EXT strom
-    *out_ext = build_statement_ext(&ctx, root);
+            if (symtable_search(ctx.global_tab, name)) {
+                fprintf(stderr, "Chyba: Redefinice funkce '%s'\n", name);
+                exit(SEM_REDEFINITION_FUNC); 
+            }
+            
+            ST_data func_data;
+            memset(&func_data, 0, sizeof(ST_data));
+            
+            func_data.item_type = ST_FUNCT;
+            func_data.is_initialized = true; 
+            func_data.funct_info.param_count = count_params(func->params);
+            func_data.funct_info.is_defined = true;
+            func_data.name = name;
 
-    return SEM_OK;
+            symtable_insert(&ctx.global_tab, name, func_data);
+        }
+        current = current->next;
+    }
+
+    program_node_ext* new_root = (program_node_ext*)create_program_node_ext();
+    new_root->symtab = ctx.global_tab; 
+    new_root->start = build_statement_list(root->start, &ctx);
+
+    scope_stack_dispose(&ctx.local_stack);
+
+    return new_root;
 }

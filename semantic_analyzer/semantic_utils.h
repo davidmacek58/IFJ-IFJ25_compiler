@@ -11,12 +11,6 @@
 #include "stack.h"
 #include "symtable.h"
 
-/**
- * @brief 
- * * @param stack Ukazatel na zásobník rámců.
- * @param name
- * @return
- */
 ST_data* stack_search_all_scopes(scope_stack_t* stack, char* name);
 
 #endif // SEMANTIC_UTILS_H

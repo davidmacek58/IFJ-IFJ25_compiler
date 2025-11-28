@@ -12,11 +12,11 @@
 #include <stdbool.h>
 
 typedef struct {
-    symtable_t global_tab;
+    symtable_t global_tab;       
     scope_stack_t local_stack;
     
-    bool inside_loop;
-    const char* current_func_name;
+    bool inside_loop;            
+    const char* current_func_name; 
     
 } semantic_context_t;
 
