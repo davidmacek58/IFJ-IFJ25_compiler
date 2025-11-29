@@ -8,33 +8,23 @@
 #include "semantic_errors.h"
 #include "semantic_utils.h"
 #include "semantic_context.h"
-
-// --- Externí závislosti od kolegů ---
 #include "stack.h"
 #include "symtable.h"
 #include "ast.h"
 #include "ast_ext.h"
 #include "token.h"
-
-// --- Standardní knihovny ---
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
 
-// Forward deklarace
 static ast_argument_node_ext* build_arguments(ast_argument_node* old_head, semantic_context_t* ctx);
 
 static ast_argument_node_ext* build_arguments(ast_argument_node* old_head, semantic_context_t* ctx) {
     if (!old_head) return NULL;
 
-    // 1. Transformace výrazu uvnitř argumentu
     ast_node_ext* new_expr = build_expression(old_head->exp, ctx);
-    
-    // 2. Vytvoření nového uzlu argumentu
     ast_argument_node_ext* new_node = create_argument_node_ext(new_expr);
-    
-    // 3. Rekurzivní volání
     new_node->next = build_arguments(old_head->next, ctx);
     
     return new_node;
@@ -83,11 +73,8 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
     switch (stmt->type) {
         case STA_VAR: {
             var_node* old_var = (var_node*)stmt;
-            
-            // Dereference rt->str pro získání názvu
             char* name = old_var->id_node->token.rt->str;
 
-            // 1. Kontrola redefinice
             symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
             symtable_t current_scope = (current_scope_ptr) ? *current_scope_ptr : NULL;
 
@@ -96,25 +83,21 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 exit(SEM_REDECLARATION_VAR); 
             }
 
-            // 2. Příprava dat
             ST_data var_data;
             memset(&var_data, 0, sizeof(ST_data));
             var_data.item_type = ST_LOCAL_VAR;
             var_data.is_initialized = true; 
             var_data.data_type = DT_NULL;
 
-            // 3. Vložení do tabulky
             if (current_scope_ptr) {
                 symtable_insert(current_scope_ptr, name, var_data);
             }
 
-            // 4. Získání pointeru na data
             ST_data* stored_data = NULL;
             if (current_scope_ptr) {
                 stored_data = symtable_search(*current_scope_ptr, name);
             }
 
-            // 5. Vytvoření uzlu
             return create_var_node_ext(
                 (local_id_node_ext*)create_local_id_node_ext(old_var->id_node->token, stored_data),
                 NULL 
@@ -124,24 +107,19 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
         case STA_BLOCK: {
             block_node* old_block = (block_node*)stmt;
 
-            // Nový scope
             symtable_t new_scope;
             symtable_init(&new_scope);
             scope_stack_push(&ctx->local_stack, new_scope);
 
-            // Transformace vnitřku
             ast_statement_node_ext* new_list = build_statement_list(old_block->statement_list, ctx);
 
-            // Vytvoření bloku
             block_node_ext* new_block = (block_node_ext*)create_block_node_ext(new_list);
             
-            // Uložení tabulky do AST
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
             if (top_ptr) {
                 new_block->symtab = *top_ptr; 
             }
 
-            // POP (trik s NULL proti smazání)
             if (ctx->local_stack.top >= 0) {
                 ctx->local_stack.items[ctx->local_stack.top] = NULL;
             }
@@ -162,7 +140,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
                         ST_data* data = stack_search_all_scopes(&ctx->local_stack, name);
                         
-                        // Implicitní globální definice
                         if (!data && strncmp(name, "__", 2) == 0) {
                             data = symtable_search(ctx->global_tab, name);
                             if (!data) {
@@ -237,35 +214,28 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
         case STA_FUNC: {
             function_node* old_func = (function_node*)stmt;
-            // OPRAVA: Přístup přes rt (raw_token)
             char* func_name = old_func->name_token.rt->str;
 
-            // 1. Nastavíme kontext (aby RETURN věděl, kde je)
             const char* prev_func = ctx->current_func_name;
             ctx->current_func_name = func_name;
 
-            // 2. Vytvoření nového scope pro parametry a tělo funkce
             symtable_t func_scope;
             symtable_init(&func_scope);
             scope_stack_push(&ctx->local_stack, func_scope);
 
-            // 3. Zpracování parametrů (vložit je do scope jako lokální proměnné)
             ast_param_node* old_param = old_func->params;
             ast_param_node_ext* new_params_head = NULL;
             ast_param_node_ext** ptr_next = &new_params_head;
 
             while (old_param != NULL) {
-                // OPRAVA: rt->str
                 char* param_name = old_param->id->token.rt->str;
 
-                // Kontrola redefinice parametru (Chyba 4)
                 symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
                 if (current_scope_ptr && symtable_search(*current_scope_ptr, param_name)) {
                     fprintf(stderr, "Semantic Error (4): Duplicate parameter name '%s'.\n", param_name);
                     exit(SEM_REDECLARATION_VAR);
                 }
 
-                // Vložení parametru do tabulky
                 ST_data param_data;
                 memset(&param_data, 0, sizeof(ST_data));
                 param_data.item_type = ST_FUNCT_PARAM; 
@@ -276,7 +246,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                     symtable_insert(current_scope_ptr, param_name, param_data);
                 }
                 
-                // Vytvoření uzlu pro extended AST
                 ST_data* stored = NULL;
                 if (current_scope_ptr) {
                     stored = symtable_search(*current_scope_ptr, param_name);
@@ -291,34 +260,26 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 old_param = old_param->next;
             }
 
-            // 4. Zpracování těla funkce
             ast_statement_node_ext* new_body = NULL;
             if (old_func->block != NULL) {
-                // Tady se rekurzivně spustí kontrola vnitřku funkce!
-                // STA_BLOCK si vytvoří vlastní scope, což je v pořádku (blok uvnitř funkce).
                 new_body = build_statement(old_func->block, ctx);
             }
 
-            // 5. Uložení scope do funkce
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
             
-            // 6. Vytvoření uzlu
             function_node_ext* new_func_node = (function_node_ext*)create_function_node_ext(
                 old_func->name_token, 
                 new_params_head, 
                 new_body
             );
             
-            // Link na globální definici
             new_func_node->sym_entry = symtable_search(ctx->global_tab, func_name);
             
             if (top_ptr) new_func_node->symtab = *top_ptr;
 
-            // Úklid (Trik s NULL)
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
 
-            // Obnovení kontextu
             ctx->current_func_name = prev_func;
 
             return (ast_statement_node_ext*)new_func_node;
@@ -435,7 +396,6 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
         case EXP_STRING:
             return create_string_node_ext(((string_node*)expr)->token);
 
-        // --- ZDE JE IMPLEMENTOVANÝ BÝVALÝ TODO ---
         case EXP_NULL:
             return create_null_node_ext(((null_node*)expr)->token);
 
@@ -447,12 +407,6 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
         case EXP_UNARY_OP: {
                 unary_op_node* old_unary = (unary_op_node*)expr;
                 ast_node_ext* operand = build_expression(old_unary->exp, ctx);
-                
-                // Statická kontrola pro unární operátory (volitelné)
-                /*
-                data_type t = get_node_type(operand);
-                if (t != DT_NONE && old_unary->token.type == TT_NOT && t != DT_BOOL) { ... }
-                */
                 
                 return create_unary_op_node_ext(old_unary->token, operand);
         }

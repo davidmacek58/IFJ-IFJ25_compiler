@@ -12,9 +12,8 @@
 #include "semantic_errors.h"
 #include <stdlib.h>
 #include <stdio.h>
-#include <string.h> // Potřeba pro memset
+#include <string.h>
 
-// Pomocná funkce pro spočítání parametrů v definici funkce
 static int count_params(ast_param_node* params) {
     int count = 0;
     while (params != NULL) {
@@ -39,8 +38,6 @@ static int count_params(ast_param_node* params) {
 #include <stdio.h>
 #include <string.h> 
 
-// ... (funkce count_params zůstává stejná) ...
-
 program_node_ext* run_semantic_analysis(program_node* root) {
     if (!root) return NULL;
 
@@ -61,9 +58,7 @@ program_node_ext* run_semantic_analysis(program_node* root) {
     while (current != NULL) {
         if (current->type == STA_FUNC) {
             function_node* func = (function_node*)current;
-            
-            // --- OPRAVA ZDE ---
-            // Musíme dereferencovat pointer 'rt' abychom se dostali k 'str'
+
             char* name = func->name_token.rt->str; 
             // ------------------
 
