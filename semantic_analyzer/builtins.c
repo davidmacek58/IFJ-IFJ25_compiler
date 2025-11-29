@@ -60,4 +60,6 @@ void init_builtins(symtable_t* global_tab) {
 
     // static Ifj.chr(i: Num) -> String
     add_builtin(global_tab, "Ifj.chr", 1, DT_STRING);
+
+    add_builtin(global_tab, "Ifj.read_bool", 0, DT_BOOL);
 }

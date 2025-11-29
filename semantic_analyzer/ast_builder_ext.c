@@ -40,6 +40,18 @@ static ast_argument_node_ext* build_arguments(ast_argument_node* old_head, seman
     return new_node;
 }
 
+static char* safe_get_id(token_t t) {
+    if (t.rt == NULL) {
+        fprintf(stderr, "INTERNAL ERROR: Token type %d has no raw data (rt is NULL)!\n", t.type);
+        exit(SEM_INTERNAL_ERROR); 
+    }
+    if (t.rt->str == NULL) {
+        fprintf(stderr, "INTERNAL ERROR: Token raw data has no string!\n");
+        exit(SEM_INTERNAL_ERROR); 
+    }
+    return t.rt->str;
+}
+
 static data_type get_node_type(ast_node_ext* node) {
     if (!node) return DT_NONE;
 
@@ -146,7 +158,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 if (bin->token.type == TT_ASSIGN) {
                     if (bin->left->type == EXP_LOCAL_ID) {
                         local_id_node* left_id = (local_id_node*)bin->left;
-                        char* name = left_id->token.rt->str;
+                        char* name = safe_get_id(left_id->token);;
 
                         ST_data* data = stack_search_all_scopes(&ctx->local_stack, name);
                         
@@ -249,8 +261,8 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 // Kontrola redefinice parametru (Chyba 4)
                 symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
                 if (current_scope_ptr && symtable_search(*current_scope_ptr, param_name)) {
-                     fprintf(stderr, "Semantic Error (4): Duplicate parameter name '%s'.\n", param_name);
-                     exit(SEM_REDECLARATION_VAR);
+                    fprintf(stderr, "Semantic Error (4): Duplicate parameter name '%s'.\n", param_name);
+                    exit(SEM_REDECLARATION_VAR);
                 }
 
                 // Vložení parametru do tabulky
@@ -405,6 +417,11 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                             fprintf(stderr, "Semantic Error (6): Relational operators require Number operands.\n");
                             exit(SEM_TYPE_MISMATCH);
                         }
+                        break;
+                    case TT_AND:
+                    case TT_OR:
+                    case TT_EQUAL:
+                    case TT_NOT_EQUAL:
                         break;
                     default: break;
                 }
