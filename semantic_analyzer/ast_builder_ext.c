@@ -222,6 +222,95 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
             return create_return_node_ext(new_expr);
         }
+
+        case STA_FUNC: {
+            function_node* old_func = (function_node*)stmt;
+            // OPRAVA: Přístup přes rt (raw_token)
+            char* func_name = old_func->name_token.rt->str;
+
+            // 1. Nastavíme kontext (aby RETURN věděl, kde je)
+            const char* prev_func = ctx->current_func_name;
+            ctx->current_func_name = func_name;
+
+            // 2. Vytvoření nového scope pro parametry a tělo funkce
+            symtable_t func_scope;
+            symtable_init(&func_scope);
+            scope_stack_push(&ctx->local_stack, func_scope);
+
+            // 3. Zpracování parametrů (vložit je do scope jako lokální proměnné)
+            ast_param_node* old_param = old_func->params;
+            ast_param_node_ext* new_params_head = NULL;
+            ast_param_node_ext** ptr_next = &new_params_head;
+
+            while (old_param != NULL) {
+                // OPRAVA: rt->str
+                char* param_name = old_param->id->token.rt->str;
+
+                // Kontrola redefinice parametru (Chyba 4)
+                symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
+                if (current_scope_ptr && symtable_search(*current_scope_ptr, param_name)) {
+                     fprintf(stderr, "Semantic Error (4): Duplicate parameter name '%s'.\n", param_name);
+                     exit(SEM_REDECLARATION_VAR);
+                }
+
+                // Vložení parametru do tabulky
+                ST_data param_data;
+                memset(&param_data, 0, sizeof(ST_data));
+                param_data.item_type = ST_FUNCT_PARAM; 
+                param_data.is_initialized = true;      
+                param_data.data_type = DT_NULL;        
+
+                if (current_scope_ptr) {
+                    symtable_insert(current_scope_ptr, param_name, param_data);
+                }
+                
+                // Vytvoření uzlu pro extended AST
+                ST_data* stored = NULL;
+                if (current_scope_ptr) {
+                    stored = symtable_search(*current_scope_ptr, param_name);
+                }
+                
+                local_id_node_ext* param_id = (local_id_node_ext*)create_local_id_node_ext(old_param->id->token, stored);
+                ast_param_node_ext* new_param = create_param_node_ext(param_id);
+                
+                *ptr_next = new_param;
+                ptr_next = &new_param->next;
+
+                old_param = old_param->next;
+            }
+
+            // 4. Zpracování těla funkce
+            ast_statement_node_ext* new_body = NULL;
+            if (old_func->block != NULL) {
+                // Tady se rekurzivně spustí kontrola vnitřku funkce!
+                // STA_BLOCK si vytvoří vlastní scope, což je v pořádku (blok uvnitř funkce).
+                new_body = build_statement(old_func->block, ctx);
+            }
+
+            // 5. Uložení scope do funkce
+            symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
+            
+            // 6. Vytvoření uzlu
+            function_node_ext* new_func_node = (function_node_ext*)create_function_node_ext(
+                old_func->name_token, 
+                new_params_head, 
+                new_body
+            );
+            
+            // Link na globální definici
+            new_func_node->sym_entry = symtable_search(ctx->global_tab, func_name);
+            
+            if (top_ptr) new_func_node->symtab = *top_ptr;
+
+            // Úklid (Trik s NULL)
+            if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
+            scope_stack_pop(&ctx->local_stack);
+
+            // Obnovení kontextu
+            ctx->current_func_name = prev_func;
+
+            return (ast_statement_node_ext*)new_func_node;
+        }
         default: return NULL;
     }
 }
