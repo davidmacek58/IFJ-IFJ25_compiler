@@ -51,21 +51,12 @@ int main(void) {
 
     //printf("%d\n", parser->parser_err_code); // err code from scanner or parser
 
-    semantic_context_t ctx;
-    init_semantic_context(&ctx);
+    if (ast_root != NULL) {
+        program_node* raw_program = (program_node*)ast_root;
 
-    ast_statement_node_ext* ext_root = build_statement_ext(&ctx, ast_root);
+        program_node_ext* ext_root = run_semantic_analysis(raw_program);
 
-    semantic_error_t result = semantic_analyze(ast_root, &ext_root);
-    if (result != SEM_OK) {
-        fprintf(stderr, "\nSEMANTIC ERROR: %d\n", result);
-        parser_dispose(parser);
-        free_ast_statement(ast_root);
-        return result;
-    }
-
-    program_node_ext* ext_root_2 = (program_node_ext*)ext_root;
-    generate_program(ext_root_2);
+    generate_program(ext_root);
 
 
 
