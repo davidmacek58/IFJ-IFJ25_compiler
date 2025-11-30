@@ -46,11 +46,77 @@ static data_type get_node_type(ast_node_ext* node) {
     if (!node) return DT_NONE;
 
     switch (node->type) {
+        // Literály
         case EXP_NUMBER_EXT: return DT_NUMBER;
         case EXP_STRING_EXT: return DT_STRING;
         case EXP_BOOL_EXT:   return DT_BOOL;
         case EXP_NULL_EXT:   return DT_NULL;
-        default: return DT_NONE; 
+
+        // Identifikátory - typ bereme z tabulky symbolů
+        case EXP_LOCAL_ID_EXT: {
+            local_id_node_ext* n = (local_id_node_ext*)node;
+            return n->sym_entry ? n->sym_entry->data_type : DT_NONE;
+        }
+        case EXP_GLOBAL_ID_EXT: {
+            global_id_node_ext* n = (global_id_node_ext*)node;
+            return n->sym_entry ? n->sym_entry->data_type : DT_NONE;
+        }
+
+        // Volání funkcí - návratový typ funkce
+        case EXP_FUNC_CALL_EXT: {
+            function_call_node_ext* n = (function_call_node_ext*)node;
+            return n->sym_entry ? n->sym_entry->data_type : DT_NULL; 
+        }
+        case EXP_IFJ_CALL_EXT: {
+            ifj_call_node_ext* n = (ifj_call_node_ext*)node;
+            return n->builtin_info ? n->builtin_info->data_type : DT_NULL;
+        }
+
+        // Výsledek binární operace
+        case EXP_BINARY_OP_EXT: {
+            binary_op_node_ext* n = (binary_op_node_ext*)node;
+            switch (n->token.type) {
+                // Aritmetika vrací Number (nebo String u +)
+                // Zde zjednodušujeme: pokud nevíme přesně (kvůli +), vrátíme Number,
+                // přesnou kontrolu dělá build_expression
+                case TT_MINUS: 
+                case TT_MUL: 
+                case TT_DIV: 
+                    return DT_NUMBER;
+                case TT_PLUS:
+                    // Plus může vracet Number i String, záleží na operandech.
+                    // Pro jednoduchost detekce typu pro další operace:
+                    return get_node_type(n->left); 
+
+                // Relační a Logické operátory VŽDY vrací Bool
+                case TT_LESSER:
+                case TT_GREATER:
+                case TT_LESSER_EQ:
+                case TT_GREATER_EQ:
+                case TT_EQUAL:
+                case TT_NOT_EQUAL:
+                case TT_AND:
+                case TT_OR:
+                    return DT_BOOL;
+                
+                default: return DT_NONE;
+            }
+        }
+
+        // Výsledek unární operace
+        case EXP_UNARY_OP_EXT: {
+            unary_op_node_ext* n = (unary_op_node_ext*)node;
+            if (n->token.type == TT_NOT) return DT_BOOL; // !x vrací Bool
+            // Unární mínus vrací Number
+            return DT_NUMBER; 
+        }
+
+        case EXP_PAREN_EXT: {
+            paren_node_ext* n = (paren_node_ext*)node;
+            return get_node_type(n->inner);
+        }
+
+        default: return DT_NONE;
     }
 }
 
@@ -292,21 +358,18 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
     if (!expr) return NULL;
 
     switch (expr->type) {
+        // ... (EXP_LOCAL_ID zůstává stejný) ...
         case EXP_LOCAL_ID: {
+            // ... tvůj původní kód pro ID ...
+            // (zkopíruj si ho sem z minula)
             local_id_node* old_id = (local_id_node*)expr;
             char* name = old_id->token.rt->str;
-
             ST_data* data = stack_search_all_scopes(&ctx->local_stack, name);
-
-            if (!data && strncmp(name, "__", 2) == 0) {
-                data = symtable_search(ctx->global_tab, name);
-            }
-
+            if (!data && strncmp(name, "__", 2) == 0) data = symtable_search(ctx->global_tab, name);
             if (!data && strncmp(name, "__", 2) != 0) {
                 fprintf(stderr, "Semantic Error (3): Undefined variable '%s'.\n", name);
                 exit(SEM_UNDEFINED_VAR);
             }
-
             return create_local_id_node_ext(old_id->token, data);
         }
 
@@ -325,14 +388,21 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             ast_argument_node* tmp = old_call->args_head;
             while(tmp) { arg_count++; tmp = tmp->next; }
 
-            if (arg_count != func_data->funct_info.param_count) {
-                fprintf(stderr, "Semantic Error (5): Function '%s' expects %d args, got %d.\n", 
-                        func_name, func_data->funct_info.param_count, arg_count);
-                exit(SEM_WRONG_ARG_COUNT); 
+            // FIX: Ifj.write může mít proměnný počet argumentů (resp. libovolný > 0)
+            if (strcmp(func_name, "Ifj.write") != 0) {
+                if (arg_count != func_data->funct_info.param_count) {
+                    fprintf(stderr, "Semantic Error (5): Function '%s' expects %d args, got %d.\n", 
+                            func_name, func_data->funct_info.param_count, arg_count);
+                    exit(SEM_WRONG_ARG_COUNT); 
+                }
             }
 
             ast_argument_node_ext* new_args = build_arguments(old_call->args_head, ctx);
 
+            // Zde je malý trik: Pokud je to builtin funkce (ST_IFJ_FUNCT), 
+            // můžeme chtít vytvořit uzel IFJ_CALL_EXT místo FUNC_CALL_EXT, 
+            // aby to měl generátor jednodušší. Ale pokud generátor čeká FUNC_CALL, nech to tak.
+            // Pro teď nechávám FUNC_CALL_EXT, jak jsi měl.
             function_call_node_ext* new_call = (function_call_node_ext*)create_function_call_node_ext(NULL, new_args);
             new_call->sym_entry = func_data;
             new_call->id_node = (local_id_node_ext*)create_local_id_node_ext(old_call->id_node->token, NULL);
@@ -346,27 +416,25 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             ast_node_ext* left = build_expression(old_bin->left, ctx);
             ast_node_ext* right = build_expression(old_bin->right, ctx);
 
+            // Zjistíme typy operandů pomocí vylepšené funkce
             data_type t1 = get_node_type(left);
             data_type t2 = get_node_type(right);
 
+            // Pokud jeden z typů neznáme (např. složitý výraz), nemůžeme staticky kontrolovat vše.
+            // Ale pokud oba známe, musíme kontrolovat.
             if (t1 != DT_NONE && t2 != DT_NONE) {
                 switch (old_bin->token.type) {
                     case TT_PLUS:
                         if (!((t1 == DT_NUMBER && t2 == DT_NUMBER) || (t1 == DT_STRING && t2 == DT_STRING))) {
-                            fprintf(stderr, "Semantic Error (6): Invalid operands for '+' (Num+Num or Str+Str required).\n");
+                            fprintf(stderr, "Semantic Error (6): Invalid operands for '+' (Num+Num or Str+Str).\n");
                             exit(SEM_TYPE_MISMATCH);
                         }
                         break;
                     case TT_MINUS:
                     case TT_DIV:
+                    case TT_MUL:
                         if (t1 != DT_NUMBER || t2 != DT_NUMBER) {
                             fprintf(stderr, "Semantic Error (6): Arithmetic operators require Number operands.\n");
-                            exit(SEM_TYPE_MISMATCH);
-                        }
-                        break;
-                    case TT_MUL:
-                        if (!((t1 == DT_NUMBER && t2 == DT_NUMBER) || (t1 == DT_STRING && t2 == DT_NUMBER))) {
-                            fprintf(stderr, "Semantic Error (6): Invalid operands for '*' (Num*Num or Str*Num).\n");
                             exit(SEM_TYPE_MISMATCH);
                         }
                         break;
@@ -379,37 +447,60 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                             exit(SEM_TYPE_MISMATCH);
                         }
                         break;
+                    
+                    // --- DOPLNĚNÍ PRO BOOLTHEN ---
                     case TT_AND:
                     case TT_OR:
+                        if (t1 != DT_BOOL || t2 != DT_BOOL) {
+                            fprintf(stderr, "Semantic Error (6): Logical operators (&&, ||) require Bool operands.\n");
+                            exit(SEM_TYPE_MISMATCH);
+                        }
+                        break;
+                    
                     case TT_EQUAL:
                     case TT_NOT_EQUAL:
+                        // == a != mohou porovnávat cokoliv, ale typy se musí shodovat (nebo jeden je null)
+                        // Pro statickou analýzu: pokud jsou typy různé a ani jeden není null -> varování nebo chyba?
+                        // IFJ25 říká: "Pokud jsou operandy jiného typu, výsledkem je vždy nepravda." 
+                        // -> Takže to NENÍ chyba 6, je to validní výraz (vrátí false).
                         break;
+
                     default: break;
                 }
             }
             return create_binary_op_node_ext(old_bin->token, left, right);
         }
         
-        case EXP_NUMBER:
-            return create_number_node_ext(((number_node*)expr)->token);
-        
-        case EXP_STRING:
-            return create_string_node_ext(((string_node*)expr)->token);
-
-        case EXP_NULL:
-            return create_null_node_ext(((null_node*)expr)->token);
-
-        case EXP_BOOL: {
-                bool_node* b = (bool_node*)expr;
-                return create_bool_node_ext(b->token, b->value);
-        }
-
+        // --- DOPLNĚNÍ PRO BOOLTHEN (UNARY NOT) ---
         case EXP_UNARY_OP: {
                 unary_op_node* old_unary = (unary_op_node*)expr;
                 ast_node_ext* operand = build_expression(old_unary->exp, ctx);
                 
+                data_type t = get_node_type(operand);
+
+                // Kontrola typu pro negaci !
+                if (old_unary->token.type == TT_NOT) { // Předpokládám TT_NOT nebo '!'
+                    if (t != DT_NONE && t != DT_BOOL) {
+                        fprintf(stderr, "Semantic Error (6): Logical NOT (!) requires Bool operand.\n");
+                        exit(SEM_TYPE_MISMATCH);
+                    }
+                }
+                // Kontrola pro unární mínus -
+                else if (old_unary->token.type == TT_MINUS) {
+                    if (t != DT_NONE && t != DT_NUMBER) {
+                        fprintf(stderr, "Semantic Error (6): Unary minus requires Number operand.\n");
+                        exit(SEM_TYPE_MISMATCH);
+                    }
+                }
+                
                 return create_unary_op_node_ext(old_unary->token, operand);
         }
+
+        // ... zbytek (NUMBER, STRING, NULL, BOOL) zůstává stejný ...
+        case EXP_NUMBER: return create_number_node_ext(((number_node*)expr)->token);
+        case EXP_STRING: return create_string_node_ext(((string_node*)expr)->token);
+        case EXP_NULL:   return create_null_node_ext(((null_node*)expr)->token);
+        case EXP_BOOL:   return create_bool_node_ext(((bool_node*)expr)->token, ((bool_node*)expr)->value);
         
         default: return NULL;
     }
