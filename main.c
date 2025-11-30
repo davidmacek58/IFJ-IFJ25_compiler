@@ -57,7 +57,7 @@ int main(void) {
         program_node_ext* ext_root = run_semantic_analysis(raw_program);
 
     generate_program(ext_root);
-
+    }
 
 
     free_ast_statement(ast_root);
