@@ -1,4 +1,3 @@
-
 /*
 *Projekt: Prekladac jazyka IFJ25
 *Soubor: ast-ext.c
@@ -12,6 +11,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+// --- Helper Functions ---
+
+// Vlastní implementace strdup (protože není v C99 standardu)
+static char* my_strdup(const char* s) {
+    if (s == NULL) return NULL;
+    size_t len = strlen(s) + 1;
+    char* new_s = malloc(len);
+    if (new_s == NULL) return NULL;
+    return (char*)memcpy(new_s, s, len);
+}
+
+// POZNÁMKA: Funkci raw_token_dispose jsme zde odstranili, 
+// protože je již definovaná v scanner.c a deklarovaná v scanner.h.
+
 // --- Expression node creation functions ---
 
 ast_node_ext* create_number_node_ext(token_t token)
@@ -20,10 +33,14 @@ ast_node_ext* create_number_node_ext(token_t token)
     node->base.type = EXP_NUMBER_EXT;
     node->token = token;
 
-    if (token.type == TT_HEX_UINT) {
-        node->value = (double)strtoul(token.rt->str, NULL, 0);
+    if (token.rt && token.rt->str) {
+        if (token.type == TT_HEX_UINT) {
+            node->value = (double)strtoul(token.rt->str, NULL, 0);
+        } else {
+            node->value = strtod(token.rt->str, NULL);
+        }
     } else {
-        node->value = strtod(token.rt->str, NULL);
+        node->value = 0.0;
     }
 
     return (ast_node_ext*)node;
@@ -46,7 +63,6 @@ ast_node_ext* create_binary_op_node_ext(token_t token, ast_node_ext* left, ast_n
     node->right = right;
 
     return (ast_node_ext*)node; 
-
 }
 
 
@@ -72,7 +88,7 @@ ast_node_ext* create_bool_node_ext(token_t token, bool value) {
     bool_node_ext* node = malloc(sizeof(bool_node_ext));
     node->base.type = EXP_BOOL_EXT;
     node->token = token;
-    node->value = value; // prefer passed value
+    node->value = value; 
     return (ast_node_ext*)node;
 }
 
@@ -156,7 +172,7 @@ ast_statement_node_ext* create_program_node_ext() {
     node->base.type = STA_PROGRAM_EXT;
     node->base.next = NULL;
     node->start = NULL;
-
+    // symtable_init(&node->symtab); 
     return (ast_statement_node_ext*)node;
 }
 
@@ -348,6 +364,8 @@ void free_ast_expression_ext(ast_node_ext* exp) {
         case EXP_FUNC_CALL_EXT: {
             function_call_node_ext* call_n = (function_call_node_ext*)exp;
             if (call_n->id_node) free_ast_expression_ext((ast_node_ext*)call_n->id_node);
+            
+            // Uvolnění seznamu argumentů
             ast_argument_node_ext* a = call_n->args_head;
             while (a) {
                 ast_argument_node_ext* next = a->next;
@@ -525,14 +543,14 @@ void print_ast_expression_ext(ast_node_ext* exp, int level) {
 
         case EXP_UNARY_OP_EXT: {
             unary_op_node_ext* un_op = (unary_op_node_ext*)exp;
-            printf("UnaryOp (%s)\n", un_op->token.rt->str);
+            printf("UnaryOp (%s)\n", un_op->token.rt ? un_op->token.rt->str : "?");
             print_ast_expression_ext(un_op->operand, level + 1);
             break;
         }
 
         case EXP_BINARY_OP_EXT: {
             binary_op_node_ext* bin_op = (binary_op_node_ext*)exp;
-            printf("BinaryOp (%s)\n", bin_op->token.rt->str);
+            printf("BinaryOp (%s)\n", bin_op->token.rt ? bin_op->token.rt->str : "?");
             print_ast_expression_ext(bin_op->left, level+1);
             print_ast_expression_ext(bin_op->right, level+1);
             break;
@@ -540,13 +558,13 @@ void print_ast_expression_ext(ast_node_ext* exp, int level) {
 
         case EXP_LOCAL_ID_EXT: {
             local_id_node_ext* id = (local_id_node_ext*)exp;
-            printf("LocalVar (%s)\n", id->token.rt->str);
+            printf("LocalVar (%s)\n", id->token.rt ? id->token.rt->str : "?");
             break;
         }
 
         case EXP_GLOBAL_ID_EXT: {
             global_id_node_ext* id = (global_id_node_ext*)exp;
-            printf("GlobalVar (%s)\n", id->token.rt->str);
+            printf("GlobalVar (%s)\n", id->token.rt ? id->token.rt->str : "?");
             break;
         }
 
@@ -563,7 +581,7 @@ void print_ast_expression_ext(ast_node_ext* exp, int level) {
 
         case EXP_TYPE_EXT: {
             type_node_ext* type_n = (type_node_ext*)exp;
-            printf("Type (%s)\n", type_n->token.rt->str);
+            printf("Type (%s)\n", type_n->token.rt ? type_n->token.rt->str : "?");
             break;
         }
 
@@ -585,13 +603,13 @@ void print_ast_expression_ext(ast_node_ext* exp, int level) {
 
         case EXP_STRING_EXT: {
             string_node_ext* str_n = (string_node_ext*)exp;
-            printf("String (\"%s\")\n", str_n->token.rt->str);
+            printf("String (\"%s\")\n", str_n->token.rt ? str_n->token.rt->str : "?");
             break;
         }
 
         case EXP_IFJ_CALL_EXT: {
             ifj_call_node_ext* call_n = (ifj_call_node_ext*)exp;
-            printf("IfjFunc (Ifj.%s):\n", call_n->func_name_token.rt->str);
+            printf("IfjFunc (Ifj.%s):\n", call_n->func_name_token.rt ? call_n->func_name_token.rt->str : "?");
             ast_argument_node_ext* a = call_n->args_head;
             while (a) {
                 print_ast_expression_ext(a->exp, level+2);
@@ -667,7 +685,7 @@ void print_ast_statement_ext(ast_statement_node_ext* sta, int level) {
 
         case STA_CLASS_EXT: {
             class_node_ext* class_n = (class_node_ext*)sta;
-            printf("Class (%s):\n", class_n->name_token.rt->str);
+            printf("Class (%s):\n", class_n->name_token.rt ? class_n->name_token.rt->str : "?");
             for (int i = 0; i < level+1; i++) printf("  ");
             printf("Block:\n");
             print_ast_statement_ext(class_n->block, level + 2);
@@ -676,7 +694,7 @@ void print_ast_statement_ext(ast_statement_node_ext* sta, int level) {
 
         case STA_FUNC_EXT: {
             function_node_ext* func_n = (function_node_ext*)sta;
-            printf("Function (%s):\n", func_n->name_token.rt->str);
+            printf("Function (%s):\n", func_n->name_token.rt ? func_n->name_token.rt->str : "?");
             for (int i = 0; i < level+1; i++) printf("  ");
             printf("Params:\n");
             ast_param_node_ext* p = func_n->params;
@@ -692,7 +710,7 @@ void print_ast_statement_ext(ast_statement_node_ext* sta, int level) {
 
         case STA_GETTER_EXT: {
             getter_node_ext* g = (getter_node_ext*)sta;
-            printf("Getter (%s):\n", g->name_token.rt->str);
+            printf("Getter (%s):\n", g->name_token.rt ? g->name_token.rt->str : "?");
             for (int i = 0; i < level+1; i++) printf("  ");
             printf("Block:\n");
             print_ast_statement_ext(g->block, level + 2);
@@ -701,7 +719,7 @@ void print_ast_statement_ext(ast_statement_node_ext* sta, int level) {
 
         case STA_SETTER_EXT: {
             setter_node_ext* s = (setter_node_ext*)sta;
-            printf("Setter (%s):\n", s->name_token.rt->str);
+            printf("Setter (%s):\n", s->name_token.rt ? s->name_token.rt->str : "?");
             for (int i = 0; i < level+1; i++) printf("  ");
             printf("Param:\n");
             ast_param_node_ext* pp = s->param;
