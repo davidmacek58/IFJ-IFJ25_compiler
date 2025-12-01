@@ -13,6 +13,9 @@
 
 #include <stdbool.h>
 
+#define SYNTAX_ERROR_CODE 2
+#define MALLOC_ERROR_CODE 99
+
 typedef struct parser {
     token_t prev_token;
     token_t curr_token;

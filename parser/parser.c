@@ -33,14 +33,14 @@ static ast_param_node* parse_parameter_list(parser* p);
 void syntax_error(parser* p, const char* err_msg) {
     // Calling only first szntax error
     if (p->parser_err_code) return;
-    p->parser_err_code = 2;
+    p->parser_err_code = SYNTAX_ERROR_CODE;
 
     fprintf(stderr, "Syntax error: %s, got token: %d\n", err_msg, p->curr_token.type); // !ERR
 }
 
 void* malloc_error(parser* p) {
     if (p->parser_err_code) return NULL;
-    p->parser_err_code = 99;
+    p->parser_err_code = MALLOC_ERROR_CODE;
 
     fprintf(stderr, "Internal error with malloc.\n");
     return NULL;
