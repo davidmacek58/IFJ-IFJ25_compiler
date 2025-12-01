@@ -312,14 +312,14 @@ void free_ast_expression_ext(ast_node_ext* exp) {
 
         case EXP_NUMBER_EXT: {
             number_node_ext* num = (number_node_ext*)exp;
-            //raw_token_dispose(num->token.rt);
+            raw_token_dispose(num->token.rt);
             break;
         }
 
         case EXP_UNARY_OP_EXT: {
             unary_op_node_ext* un_op = (unary_op_node_ext*)exp;
             free_ast_expression_ext(un_op->operand);
-            //raw_token_dispose(un_op->token.rt);
+            raw_token_dispose(un_op->token.rt);
             break;
         }
 
@@ -327,37 +327,37 @@ void free_ast_expression_ext(ast_node_ext* exp) {
             binary_op_node_ext* bin_op = (binary_op_node_ext*)exp;
             free_ast_expression_ext(bin_op->left);
             free_ast_expression_ext(bin_op->right);
-            //raw_token_dispose(bin_op->token.rt);
+            raw_token_dispose(bin_op->token.rt);
             break;
         }
 
         case EXP_LOCAL_ID_EXT: {
             local_id_node_ext* id = (local_id_node_ext*)exp;
-            //raw_token_dispose(id->token.rt);
+            raw_token_dispose(id->token.rt);
             break;
         }
 
         case EXP_GLOBAL_ID_EXT: {
             global_id_node_ext* id = (global_id_node_ext*)exp;
-            //raw_token_dispose(id->token.rt);
+            raw_token_dispose(id->token.rt);
             break;
         }
 
         case EXP_BOOL_EXT: {
             bool_node_ext* bool_n = (bool_node_ext*)exp;
-            //raw_token_dispose(bool_n->token.rt);
+            raw_token_dispose(bool_n->token.rt);
             break;
         }
 
         case EXP_NULL_EXT: {
             null_node_ext* null_n = (null_node_ext*)exp;
-            //raw_token_dispose(null_n->token.rt);
+            raw_token_dispose(null_n->token.rt);
             break;
         }
 
         case EXP_TYPE_EXT: {
             type_node_ext* type_n = (type_node_ext*)exp;
-            //raw_token_dispose(type_n->token.rt);
+            raw_token_dispose(type_n->token.rt);
             break;
         }
 
@@ -378,14 +378,14 @@ void free_ast_expression_ext(ast_node_ext* exp) {
 
         case EXP_STRING_EXT: {
             string_node_ext* str_n = (string_node_ext*)exp;
-            //raw_token_dispose(str_n->token.rt);
+            raw_token_dispose(str_n->token.rt);
             if (str_n->str) free(str_n->str);
             break;
         }
 
         case EXP_IFJ_CALL_EXT: {
             ifj_call_node_ext* call_n = (ifj_call_node_ext*)exp;
-            //raw_token_dispose(call_n->func_name_token.rt);
+            raw_token_dispose(call_n->func_name_token.rt);
             ast_argument_node_ext* a = call_n->args_head;
             while (a) {
                 ast_argument_node_ext* next = a->next;
@@ -451,7 +451,7 @@ void free_ast_statement_ext(ast_statement_node_ext* sta) {
 
         case STA_CLASS_EXT: {
             class_node_ext* cls = (class_node_ext*)sta;
-            //raw_token_dispose(cls->name_token.rt);
+            raw_token_dispose(cls->name_token.rt);
             free_ast_statement_ext(cls->block);
             symtable_dispose(&cls->symtab);
             break;
@@ -459,7 +459,7 @@ void free_ast_statement_ext(ast_statement_node_ext* sta) {
 
         case STA_FUNC_EXT: {
             function_node_ext* func = (function_node_ext*)sta;
-            //raw_token_dispose(func->name_token.rt);
+            raw_token_dispose(func->name_token.rt);
             // params
             ast_param_node_ext* p = func->params;
             while (p) {
@@ -475,7 +475,7 @@ void free_ast_statement_ext(ast_statement_node_ext* sta) {
 
         case STA_GETTER_EXT: {
             getter_node_ext* g = (getter_node_ext*)sta;
-            //raw_token_dispose(g->name_token.rt);
+            raw_token_dispose(g->name_token.rt);
             free_ast_statement_ext(g->block);
             symtable_dispose(&g->symtab);
             break;
@@ -483,7 +483,7 @@ void free_ast_statement_ext(ast_statement_node_ext* sta) {
 
         case STA_SETTER_EXT: {
             setter_node_ext* s = (setter_node_ext*)sta;
-            //raw_token_dispose(s->name_token.rt);
+            raw_token_dispose(s->name_token.rt);
             // param list
             ast_param_node_ext* p = s->param;
             while (p) {

@@ -135,9 +135,17 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
     if (!stmt) return NULL;
 
     switch (stmt->type) {
+        case STA_CLASS: {
+            class_node* old_cls = (class_node*)stmt;
+            // Rekurzivně zpracujeme vnitřek třídy
+            ast_statement_node_ext* new_block = build_statement(old_cls->block, ctx);
+            // Vytvoříme uzel třídy
+            return create_class_node_ext(old_cls->name_token, new_block);
+        }
+
         case STA_VAR: {
             var_node* old_var = (var_node*)stmt;
-            char* name = old_var->id_node->token.rt->str;
+            char* name = safe_get_id(old_var->id_node->token);
 
             symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
             symtable_t current_scope = (current_scope_ptr) ? *current_scope_ptr : NULL;
@@ -353,6 +361,123 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
             return (ast_statement_node_ext*)new_func_node;
         }
+
+        case STA_GETTER: {
+            getter_node* old_getter = (getter_node*)stmt;
+            char* func_name = safe_get_id(old_getter->name_token); // Použijeme safe_get_id
+
+            // Kontext - název aktuální funkce/getteru
+            const char* prev_func = ctx->current_func_name;
+            ctx->current_func_name = func_name;
+
+            // Vytvoříme nový scope pro tělo getteru
+            symtable_t getter_scope;
+            symtable_init(&getter_scope);
+            scope_stack_push(&ctx->local_stack, getter_scope);
+
+            // Gettery nemají parametry, takže přeskočíme zpracování parametrů
+
+            // Zpracování těla
+            ast_statement_node_ext* new_body = NULL;
+            if (old_getter->block != NULL) {
+                new_body = build_statement(old_getter->block, ctx);
+            }
+
+            // Uložíme odkaz na lokální tabulku symbolů (pro generátor)
+            symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
+            
+            // Vytvoření uzlu
+            getter_node_ext* new_getter_node = (getter_node_ext*)create_getter_node_ext(
+                old_getter->name_token, 
+                new_body
+            );
+            
+            // Najdeme záznam v globální tabulce (vložil ho tam semantic_analyzer.c v 1. průchodu)
+            new_getter_node->sym_entry = symtable_search(ctx->global_tab, func_name);
+            
+            if (top_ptr) new_getter_node->symtab = *top_ptr;
+
+            // Úklid scopu
+            if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
+            scope_stack_pop(&ctx->local_stack);
+
+            ctx->current_func_name = prev_func;
+
+            return (ast_statement_node_ext*)new_getter_node;
+        }
+
+        // --- Přidáno: SETTER ---
+        case STA_SETTER: {
+            setter_node* old_setter = (setter_node*)stmt;
+            char* func_name = safe_get_id(old_setter->name_token);
+
+            const char* prev_func = ctx->current_func_name;
+            ctx->current_func_name = func_name;
+
+            symtable_t setter_scope;
+            symtable_init(&setter_scope);
+            scope_stack_push(&ctx->local_stack, setter_scope);
+
+            // Zpracování parametru (Setter má vždy právě jeden parametr: "value")
+            // V AST máš 'local_id_node* param', ne seznam.
+            // Musíme ho převést na seznam parametrů pro extended node (nebo ho zpracovat přímo, 
+            // podle toho jak máš definovaný setter_node_ext).
+            
+            // V ast_ext.h má setter_node_ext: "ast_param_node_ext* param;" (seznam nebo jeden?)
+            // Vytvoříme jeden parametr a vložíme do tabulky symbolů.
+            
+            ast_param_node_ext* new_param_node = NULL;
+            
+            if (old_setter->param) {
+                char* param_name = safe_get_id(old_setter->param->token);
+                
+                symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
+                // Kontrola redefinice (teoreticky setter nemá víc parametrů, ale pro jistotu)
+                
+                ST_data param_data;
+                memset(&param_data, 0, sizeof(ST_data));
+                param_data.item_type = ST_FUNCT_PARAM;
+                param_data.is_initialized = true;
+                param_data.data_type = DT_NULL;
+
+                if (current_scope_ptr) {
+                    symtable_insert(current_scope_ptr, param_name, param_data);
+                }
+
+                ST_data* stored = NULL;
+                if (current_scope_ptr) {
+                    stored = symtable_search(*current_scope_ptr, param_name);
+                }
+
+                local_id_node_ext* param_id = (local_id_node_ext*)create_local_id_node_ext(old_setter->param->token, stored);
+                new_param_node = create_param_node_ext(param_id);
+            }
+
+            // Zpracování těla
+            ast_statement_node_ext* new_body = NULL;
+            if (old_setter->block != NULL) {
+                new_body = build_statement(old_setter->block, ctx);
+            }
+
+            symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
+
+            setter_node_ext* new_setter_node = (setter_node_ext*)create_setter_node_ext(
+                old_setter->name_token, 
+                new_param_node, 
+                new_body
+            );
+
+            new_setter_node->sym_entry = symtable_search(ctx->global_tab, func_name);
+            if (top_ptr) new_setter_node->symtab = *top_ptr;
+
+            if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
+            scope_stack_pop(&ctx->local_stack);
+
+            ctx->current_func_name = prev_func;
+
+            return (ast_statement_node_ext*)new_setter_node;
+        }
+
         default: return NULL;
     }
 }
@@ -366,7 +491,7 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             // ... tvůj původní kód pro ID ...
             // (zkopíruj si ho sem z minula)
             local_id_node* old_id = (local_id_node*)expr;
-            char* name = old_id->token.rt->str;
+            char* name = safe_get_id(old_id->token);
             ST_data* data = stack_search_all_scopes(&ctx->local_stack, name);
             if (!data && strncmp(name, "__", 2) == 0) data = symtable_search(ctx->global_tab, name);
             if (!data && strncmp(name, "__", 2) != 0) {
@@ -505,6 +630,60 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
         case EXP_NULL:   return create_null_node_ext(((null_node*)expr)->token);
         case EXP_BOOL:   return create_bool_node_ext(((bool_node*)expr)->token, ((bool_node*)expr)->value);
         
+
+        case EXP_GLOBAL_ID: {
+            global_id_node* old_glob = (global_id_node*)expr;
+            char* name = safe_get_id(old_glob->token); // Použijeme safe_get_id
+            
+            // Hledáme v globální tabulce
+            ST_data* data = symtable_search(ctx->global_tab, name);
+            if (!data) {
+                fprintf(stderr, "Semantic Error (3): Undefined global variable '%s'.\n", name);
+                exit(SEM_UNDEFINED_VAR);
+            }
+            return create_global_id_node_ext(old_glob->token, data);
+        }
+
+        // --- 2. Vestavěné funkce (IFJ Call) ---
+        case EXP_IFJ_CALL: {
+            ifj_call_node* old_call = (ifj_call_node*)expr;
+            char* func_name = safe_get_id(old_call->func_name_token);
+
+            ST_data* func_data = symtable_search(ctx->global_tab, func_name);
+            if (!func_data) {
+                // Nemělo by nastat díky init_builtins, ale pro jistotu
+                fprintf(stderr, "Semantic Error (3): Undefined builtin function '%s'.\n", func_name);
+                exit(SEM_UNDEFINED_FUNC);
+            }
+
+            // Kontrola počtu argumentů
+            int arg_count = 0;
+            ast_argument_node* tmp = old_call->args_head;
+            while(tmp) { arg_count++; tmp = tmp->next; }
+
+            // Ifj.write má variabilní počet argumentů, ostatní kontrolujeme
+            if (strcmp(func_name, "Ifj.write") != 0) {
+                if (arg_count != func_data->funct_info.param_count) {
+                    fprintf(stderr, "Semantic Error (5): Builtin '%s' expects %d args, got %d.\n", 
+                            func_name, func_data->funct_info.param_count, arg_count);
+                    exit(SEM_WRONG_ARG_COUNT); 
+                }
+            }
+
+            ast_argument_node_ext* new_args = build_arguments(old_call->args_head, ctx);
+            
+            // Vytvoříme uzel IFJ_CALL_EXT a napojíme data
+            ast_node_ext* node = create_ifj_call_node_ext(old_call->func_name_token, new_args);
+            ((ifj_call_node_ext*)node)->builtin_info = func_data;
+            return node;
+        }
+
+        // --- 3. Typy (např. operátor 'is') ---
+        case EXP_TYPE: {
+            type_node* old_type = (type_node*)expr;
+            // Typy (Num, String) nejsou v tabulce symbolů jako proměnné, stačí předat token
+            return create_type_node_ext(old_type->token, NULL);
+        }
         default: return NULL;
     }
 }
