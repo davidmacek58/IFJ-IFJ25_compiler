@@ -84,9 +84,7 @@ static data_type get_node_type(ast_node_ext* node) {
                 case TT_DIV: 
                     return DT_NUMBER;
                 case TT_PLUS:
-                    // Plus může vracet Number i String, záleží na operandech.
-                    // Pro jednoduchost detekce typu pro další operace:
-                    return get_node_type(n->left); 
+                    return DT_NUMBER;
 
                 // Relační a Logické operátory VŽDY vrací Bool
                 case TT_LESSER:
@@ -222,6 +220,11 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                         }
                         
                         ast_node_ext* right_expr = build_expression(bin->right, ctx);
+
+                        data_type right_type = get_node_type(right_expr);
+                            if (data && right_type != DT_NONE) {
+                                data->data_type = right_type; 
+                            }
                         
                         return (ast_statement_node_ext*)create_assignment_node_ext(
                             (local_id_node_ext*)create_local_id_node_ext(left_id->token, data),
