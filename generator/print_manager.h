@@ -9,7 +9,7 @@
 
 #include "instruction_table.h"
 
-int print_instruction(char *instr_name, unsigned operand_count, struct operand operands[]);
-int print_error(int error_code);
+void print_instruction(char *instr_name, unsigned operand_count, struct operand operands[]);
+void print_error();
 
 #endif

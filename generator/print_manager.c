@@ -23,7 +23,7 @@
  * @returns 1 if everything ok, else an aproperiate error code 
 */
 
-int print_instruction(char *instr_name, unsigned operand_count, struct operand operands[]){
+void print_instruction(char *instr_name, unsigned operand_count, struct operand operands[]){
     //finds instruction in instruction table
     struct instruction_spec *current_instr = NULL;
     for(unsigned i = 0; i < instruction_table_size; i++){
@@ -35,18 +35,18 @@ int print_instruction(char *instr_name, unsigned operand_count, struct operand o
 
     //Checks if found, if not, calls "unknown instruction" error
     if(current_instr == NULL){
-        return print_error(0);
+        print_error();
     }
 
     //Checks if the correct ammount of operands was passed
     if(current_instr->operand_count != operand_count){
-        return print_error(0);
+        print_error();
     }
 
     //Checks if all the operands are the correct type
     for(unsigned i = 0; i < operand_count; i++){
         if(current_instr->operand_types[i] != operands[i].type){
-            return print_error(0);
+            print_error(0);
         }
     }
 
@@ -57,20 +57,11 @@ int print_instruction(char *instr_name, unsigned operand_count, struct operand o
     }
     fprintf(stdout, "\n");
 
-    return 1;
+    return;
 }
 
-/**
- * Function, which prints out an error to the stderr
- * 
- * @param error_code code of an error that ocurred
- * @returns provided error_code
- */
-
-int print_error(int error_code){
-
-    //Based on the error code provided, prints out the aproperiate message to stderr
-
-    fprintf(stderr, "Error %d: internal generator error", 99);
-    return error_code;
+/* Function, which prints out an error to the stderr and exits the program with the 99 error code */
+void print_error(){
+    fprintf(stderr, "Error 99: internal generator error", 99);
+    exit(99);
 }
