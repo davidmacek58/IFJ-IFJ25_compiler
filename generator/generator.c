@@ -47,56 +47,45 @@ static char* gen_paren(paren_node_ext* node);
 * ======================
 */
 
+//Keeps track of number of generated labels
 static int label_counter = 0;
 static int new_label(){
     return label_counter++;
 }
 
+//Keeps track of declared and generated temporary variables
 static int tmp_counter = 0;
 static int declared_tmps = 0;
 
 //Function for creating new temporary value
 static char* new_tmp() {
+    //Increments tmp counter, creates buffer for the value and fills it with the temporary var syntax and its index
     int idx = tmp_counter++;
     char buffer[32];
     snprintf(buffer, sizeof(buffer), "LF@%%tmp%d", idx);
 
-    // allocate returned name (caller will free)
+    // allocate space for the returned string and copies the content of buffer to it
     char *out = malloc(strlen(buffer) + 1);
     if (!out) {
-        print_error(99);
-        exit(99);
+        print_error();
     }
     strcpy(out, buffer);
 
-    // pokud tento index ještě nebyl deklarovaný, vytiskneme DEFVAR
-    // a aktualizujeme declared_tmps
+    // If index not yet declared, emmits defvar and updates declared tmps
     if (idx >= declared_tmps) {
-        // vytvoříme string pro DEFVAR (stejně jako jinde)
-        char *varname = malloc(strlen(buffer) + 1);
-        if (!varname) {
-            free(out);
-            print_error(99);
-            exit(99);
-        }
-        strcpy(varname, buffer);
-
-        struct operand op[1];
-        op[0].type = VAR;
-        op[0].value = varname;
-
+        struct operand op[1] = {{VAR, out}};
         print_instruction("DEFVAR", 1, op);
-
-        free(varname);
-
         declared_tmps = idx + 1;
     }
 
     return out;
 }
 
+//Counts and returns all the temporary variables needed in any expression
 static int count_tmps_in_expression(ast_node_ext* exp) {
-    if (!exp) return 0;
+    if (!exp){
+        return 0;
+    }
 
     switch (exp->type) {
         case EXP_NUMBER_EXT:
@@ -105,24 +94,24 @@ static int count_tmps_in_expression(ast_node_ext* exp) {
         case EXP_LOCAL_ID_EXT:
         case EXP_GLOBAL_ID_EXT:
         case EXP_STRING_EXT:
-            return 0; // nealokují temp
+            // None of these instructions need any temp vars
+            return 0;
 
         case EXP_UNARY_OP_EXT:
-            // unary vždy generuje EXACTLY 1 temp
+            // unary op needs exactly one temp
             return 1 + count_tmps_in_expression(((unary_op_node_ext*)exp)->operand);
 
         case EXP_BINARY_OP_EXT:
-            // binary generuje EXACTLY 2 temp: op_type + result
+            //binary op needs exactly two temps
             return 2 +
                 count_tmps_in_expression(((binary_op_node_ext*)exp)->left) +
                 count_tmps_in_expression(((binary_op_node_ext*)exp)->right);
 
         case EXP_PAREN_EXT:
+            //function calls itself on the body of paren
             return count_tmps_in_expression(((paren_node_ext*)exp)->inner);
 
         case EXP_IFJ_CALL_EXT:
-            // write() generuje 1 temp; read() také 1 temp
-            // jako zjednodušení vrátíme 1
             {
                 int args = 0;
                 ast_argument_node_ext* a = ((ifj_call_node_ext*)exp)->args_head;
@@ -135,7 +124,7 @@ static int count_tmps_in_expression(ast_node_ext* exp) {
 
         case EXP_FUNC_CALL_EXT:
             {
-                int total = 1; // volání vrací temp
+                int total = 1;
                 ast_argument_node_ext* a = ((function_call_node_ext*)exp)->args_head;
                 while(a) {
                     total += count_tmps_in_expression(a->exp);
@@ -149,8 +138,11 @@ static int count_tmps_in_expression(ast_node_ext* exp) {
     }
 }
 
+//Counts and returns all the temporary variables needed in any statement
 static int count_tmps_in_statement(ast_statement_node_ext* st) {
-    if (!st) return 0;
+    if (!st){
+        return 0;
+    }
 
     switch(st->type) {
         case STA_ASSIGNMENT_EXT:
@@ -159,17 +151,13 @@ static int count_tmps_in_statement(ast_statement_node_ext* st) {
         case STA_IF_EXT:
         {
             if_node_ext* n = (if_node_ext*)st;
-            return count_tmps_in_expression(n->cond)
-                 + count_tmps_in_statement(n->true_b)
-                 + count_tmps_in_statement(n->false_b);
+            return count_tmps_in_expression(n->cond) + count_tmps_in_statement(n->true_b) + count_tmps_in_statement(n->false_b);
         }
 
         case STA_WHILE_EXT:
         {
             while_node_ext* n = (while_node_ext*)st;
-            // smyčka NEobsahuje svoje dítě v generaci – jen analyzujeme block
-            return count_tmps_in_expression(n->cond)
-                 + count_tmps_in_statement(n->block);
+            return count_tmps_in_expression(n->cond) + count_tmps_in_statement(n->block);
         }
 
         case STA_EXPRESSION_STATEMENT_EXT:
@@ -183,31 +171,35 @@ static int count_tmps_in_statement(ast_statement_node_ext* st) {
     }
 }
 
-static bool has_return(ast_statement_node_ext* st)
-{
+//Returns true if the statement (including nested blocks) contains any return.
+static bool has_return(ast_statement_node_ext* st){
     while (st) {
-        if (st->type == STA_RETURN_EXT)
+        if (st->type == STA_RETURN_EXT){
             return true;
+        }
 
         // IF
         if (st->type == STA_IF_EXT) {
             if_node_ext* n = (if_node_ext*) st;
-            if (has_return(n->true_b) || has_return(n->false_b))
+            if (has_return(n->true_b) || has_return(n->false_b)){
                 return true;
+            }
         }
 
         // WHILE
         if (st->type == STA_WHILE_EXT) {
             while_node_ext* n = (while_node_ext*) st;
-            if (has_return(n->block))
+            if (has_return(n->block)){
                 return true;
+            }
         }
 
         // BLOCK
         if (st->type == STA_BLOCK_EXT) {
             block_node_ext* n = (block_node_ext*) st;
-            if (has_return(n->statement_list))
+            if (has_return(n->statement_list)){
                 return true;
+            }
         }
 
         st = st->next;
@@ -223,14 +215,12 @@ static program_node_ext* current_program = NULL;
 * ======================
 */
 
+//Prints the headers
 void generator_init(){
+    struct operand main_label[1] = {{LABEL, "$$main"}};
+
     fprintf(stdout, ".IFJcode25 \n");
     fprintf(stdout, "# ---- start of generated code ---- \n");
-
-    struct operand main_label[1] = {
-        {LABEL, "$$main"}
-    };
-
     print_instruction("LABEL", 1, main_label);
     print_instruction("CREATEFRAME", 0, NULL);
     print_instruction("PUSHFRAME", 0, NULL);        
@@ -238,21 +228,21 @@ void generator_init(){
     return;
 }
 
+//Prints the footer and resets the current_program
 void generator_finalize(){
     fprintf(stdout, "# ---- end of generated code ---- \n");
+    current_program = NULL;
     return;
 }
 
+//Initializes generator, then loops through the entire ast-ext, generates the final code and then finalizes
 void generate_program(program_node_ext* program){
-    
-    if(program == NULL){
-        return;
+    if(program == NULL || program->start){
+        print_error();
     }
 
-    current_program = program;
-
     generator_init();
-
+    current_program = program;
     ast_statement_node_ext* current_statement = program->start;
 
     while(current_statement != NULL){
@@ -261,8 +251,6 @@ void generate_program(program_node_ext* program){
     }
 
     generator_finalize();
-    current_program = NULL;
-    
     return;
 }
 
@@ -272,8 +260,9 @@ void generate_program(program_node_ext* program){
 * ======================
 */
 
-static void generate_statement(ast_statement_node_ext* node){
 
+//Determines what kind of statement node it got and calls corresponding function
+static void generate_statement(ast_statement_node_ext* node){
     switch (node->type){
         case STA_ASSIGNMENT_EXT:
             gen_assignment((assignment_node_ext*) node);
@@ -319,6 +308,7 @@ static void generate_statement(ast_statement_node_ext* node){
     
 }
 
+//Determines what kind of expression node it got and calls corresponding function
 static char* generate_expression(ast_node_ext* exp){
     switch(exp->type){
         case EXP_NUMBER_EXT:
@@ -344,8 +334,7 @@ static char* generate_expression(ast_node_ext* exp){
         case EXP_PAREN_EXT:
             return gen_paren((paren_node_ext*) exp);
         case EXP_TYPE_EXT:
-            print_error(99);
-            exit(99);
+            print_error();
 
         default:
             return NULL;
@@ -356,16 +345,16 @@ static char* generate_expression(ast_node_ext* exp){
 * ======================
 * 3. Emiter
 * ======================
+* Note - any space allocated in gen_expression fuctions needs to be freed 
+* by its caller - a gen_statement or another gen_expression function
 */
 
-//Statement genereting functions
+//STATEMENT GENERATING FUNCTION
 
-//Note - any space allocated in gen_expression fuctions needs to be removed 
-//by its caller - some gen_statement function
+//Generates IFJcode25 instructions for an assignment (id = expr)
 static void gen_assignment(assignment_node_ext* node){
     if(node == NULL || node->id_node == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     //generates left and right and checks if ok
@@ -374,16 +363,13 @@ static void gen_assignment(assignment_node_ext* node){
     if(!left_side || !right_side) {
         free(left_side);
         free(right_side);   
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
-    struct operand ops[2];
-    ops[0].type = VAR;
-    ops[0].value = left_side;
-
-    ops[1].type = SYM;
-    ops[1].value = right_side;
+    struct operand ops[2] = {
+        {VAR, left_side},
+        {SYM, right_side}
+    };
 
     print_instruction("MOVE", 2, ops);
 
@@ -393,17 +379,16 @@ static void gen_assignment(assignment_node_ext* node){
     return;
 }
 
+//Generates IFJcode25 instructions for an if-statement, including condition evaluation, branching, and optional else-block.
 static void gen_if(if_node_ext* node){
     if(node == NULL || node->cond == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     //resolve condition
     char* cond_value = generate_expression(node->cond);
     if(!cond_value){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     //Create labels for else case if exists, and end
@@ -416,18 +401,13 @@ static void gen_if(if_node_ext* node){
     snprintf(end_label, sizeof(end_label), "$IFEND%d", id);
 
     //Prints jump if eq. Will jump, if the condition resolved in false, wont otherwise
-    struct operand jump_ops[3];
-    jump_ops[0].type = LABEL;
-    jump_ops[0].value = else_label;
-
-    jump_ops[1].type = SYM;
-    jump_ops[1].value = cond_value;
-
-    jump_ops[2].type = SYM;
-    jump_ops[2].value = "bool@false";
+    struct operand jump_ops[3] = {
+        {LABEL, else_label},
+        {SYM, cond_value},
+        {SYM, "bool@false"}
+    };
 
     print_instruction("JUMPIFEQ", 3, jump_ops);
-
     free(cond_value);
 
     //Generates a statement of the if part
@@ -443,9 +423,7 @@ static void gen_if(if_node_ext* node){
         print_instruction("JUMP", 1, jend);
     }
 
-    struct operand lbl_else[1];
-    lbl_else[0].type = LABEL;
-    lbl_else[0].value = else_label;
+    struct operand lbl_else[1] = {{LABEL, else_label}};
     print_instruction("LABEL", 1, lbl_else);
 
 
@@ -464,17 +442,14 @@ static void gen_if(if_node_ext* node){
 
 static void gen_return(return_node_ext* node){
     if(node == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
-    /* 1) vyhodnotit výraz (nebo NULL) a dát ho na datový zásobník */
     char* val = NULL;
     if(node->exp != NULL){
-        val = generate_expression(node->exp); // alokuje string jako "int@..." nebo "LF@%tmpX"
+        val = generate_expression(node->exp);
         if(!val){
-            print_error(99);
-            exit(99);
+            print_error();
         }
     }
 
@@ -495,11 +470,9 @@ static void gen_return(return_node_ext* node){
     print_instruction("RETURN", 0, NULL);
 }
 
-
 static void gen_while(while_node_ext* node){
     if(!node || !node->cond) { 
-        print_error(99); 
-        exit(99); 
+        print_error(); 
     }
 
     // 1) Zapamatovat si začátek tempů pro tento while
@@ -566,9 +539,8 @@ static void gen_while(while_node_ext* node){
 }
 
 static void gen_var_decl(var_decl_node_ext* node){
-    if(node == NULL || node->type->sym_entry == NULL || node->id_node == NULL){
-        print_error(99);
-        exit(99);
+    if(node == NULL || node->type->sym_entry == NULL || node->id_node == NULL || node->type == NULL){
+        print_error();
     }
 
     char* name = node->id_node->sym_entry->name;
@@ -591,8 +563,7 @@ static void gen_var_decl(var_decl_node_ext* node){
     char* varname = malloc(len);
 
     if(!varname){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     strcpy(varname, prefix);
@@ -610,15 +581,13 @@ static void gen_var_decl(var_decl_node_ext* node){
 
 static void gen_block_oneline(block_oneline_node_ext* node){
     if(node == NULL || node->expr == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     char* result = generate_expression(node->expr);
 
     if(!result){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     // The result is not assigned anywhere (it's a standalone expr),
@@ -629,8 +598,7 @@ static void gen_block_oneline(block_oneline_node_ext* node){
 
 static void gen_class(class_node_ext* node) {
     if (node == NULL) {
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     // Class nemá v IFJcode25 žádnou reprezentaci
@@ -647,8 +615,7 @@ static void gen_class(class_node_ext* node) {
 static void gen_func(function_node_ext* node)
 {
     if(node == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     /* jméno funkce */
@@ -660,8 +627,7 @@ static void gen_func(function_node_ext* node)
         fname = node->name_token.rt->str;
     }
     else {
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     char buffer[128];
@@ -677,12 +643,6 @@ static void gen_func(function_node_ext* node)
     snprintf(flabel, sizeof(flabel), "$%s", fname);
     struct operand lop[1] = { {LABEL, flabel} };
     print_instruction("LABEL", 1, lop);
-
-    /* 
-       NE: NEDĚLÁME PUSHFRAME tady! 
-       Parametry dodává caller přes TF + PUSHFRAME před CALL.
-       Také zde NEDĚLÁME DEFVAR LF@<param> — caller vytvořil proměnné při PUSHFRAME.
-    */
 
     /* Vygenerujeme tělo funkce */
     ast_statement_node_ext* cur = node->block;
@@ -709,8 +669,7 @@ static void gen_func(function_node_ext* node)
 
 static void gen_getter(getter_node_ext* node) {
     if (node == NULL) {
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     // získáme jméno
@@ -721,8 +680,7 @@ static void gen_getter(getter_node_ext* node) {
     } else if (node->name_token.rt && node->name_token.rt->str) {
         fname = node->name_token.rt->str;   // fallback
     } else {
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     char label_name[128];
@@ -748,8 +706,7 @@ static void gen_getter(getter_node_ext* node) {
 
 static void gen_setter(setter_node_ext* node) {
     if (node == NULL) {
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     const char* fname = NULL;
@@ -759,8 +716,7 @@ static void gen_setter(setter_node_ext* node) {
     } else if (node->name_token.rt && node->name_token.rt->str) {
         fname = node->name_token.rt->str;
     } else {
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     char label_name[128];
@@ -798,8 +754,7 @@ static void gen_setter(setter_node_ext* node) {
 
 static void gen_expression_statement(expression_statement_node_ext* node){
     if(node == NULL || node->exp == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     char* tmp = generate_expression(node->exp);
@@ -810,8 +765,7 @@ static void gen_expression_statement(expression_statement_node_ext* node){
 
 static void gen_block(block_node_ext* node){
     if (!node) {
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     ast_statement_node_ext* st = node->statement_list;
@@ -851,8 +805,6 @@ static char* gen_number(number_node_ext* node){
 
     strcpy(output, buffer);
     return output;
-
-
 }
 
 //Function which takes unary op node, checks if its ! and prints it
@@ -864,14 +816,12 @@ static char* gen_unary_op(unary_op_node_ext* node){
     char *operand = generate_expression(node->operand);
 
     if(operand == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     if(node->token.type != TT_NOT){
         free(operand);
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     char* result = new_tmp();
@@ -905,8 +855,7 @@ static char* gen_binary_op(binary_op_node_ext* node){
     if(!left_side || !right_side){
         free(left_side);
         free(right_side);
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     //Selects correct instuction based on token
@@ -948,15 +897,13 @@ static char* gen_binary_op(binary_op_node_ext* node){
             };
 
             print_instruction("JUMPIFEQ", 3, plus_comp_ops);
-
             print_instruction("ADD", 3, instr_ops);
 
             struct operand plus_jump_op[1] = {{LABEL, plus_end}};
-
             print_instruction("JUMP", 1, plus_jump_op);
             
             struct operand concat_label_op[1] = {{LABEL, concat_label}};
-            
+        
             print_instruction("LABEL", 1, concat_label_op);
             print_instruction("CONCAT", 3, instr_ops);
 
@@ -983,7 +930,7 @@ static char* gen_binary_op(binary_op_node_ext* node){
                 {SYM, left_side}
             };
 
-            print_instruction("TYPE", 2, div_type_ops);
+            print_instruction("ISINT", 2, div_type_ops);
 
             int div_id = new_label();
 
@@ -996,7 +943,7 @@ static char* gen_binary_op(binary_op_node_ext* node){
             struct operand div_comp_ops[3] = {
                 {LABEL, idiv_label},
                 {SYM, op_type},
-                {SYM, "string@int"}
+                {SYM, "bool@true"}
             };
 
             print_instruction("JUMPIFEQ", 3, div_comp_ops);
@@ -1050,9 +997,7 @@ static char* gen_binary_op(binary_op_node_ext* node){
         default:
         free(left_side);
         free(right_side);
-        print_error(99);
-        exit(99);
-
+        print_error();
     }
 
     struct operand op[3];
@@ -1117,8 +1062,7 @@ static char* gen_global_id(global_id_node_ext* node){
     if(node == NULL || node->sym_entry == NULL || node->sym_entry->name == NULL){
         char *nil_return = malloc(8);
         if(!nil_return){
-            print_error(99);
-            exit(99);
+            print_error();
         }
         memcpy(nil_return, "nil@nil", 8);
         return nil_return;
@@ -1132,8 +1076,7 @@ static char* gen_global_id(global_id_node_ext* node){
 
     char* out = malloc(name_len + prefix_len + 1);
     if(!out){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     memcpy(out, prefix, prefix_len);
@@ -1178,13 +1121,11 @@ static char* gen_bool(bool_node_ext* node){
 
 static char* gen_null(null_node_ext* node){
     if(node == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
     char *nil_return = malloc(8);
     if(!nil_return){
-        print_error(99);
-        exit(99);
+        print_error();
     }
     memcpy(nil_return, "nil@nil", 8);
     return nil_return;
@@ -1192,15 +1133,13 @@ static char* gen_null(null_node_ext* node){
 
 static char* gen_func_call(function_call_node_ext* node){
     if(node == NULL || node->id_node == NULL || node->id_node->sym_entry == NULL){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     /* název funkce */
     const char* func_name = node->id_node->sym_entry->name;
     if(!func_name){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     /* najdi definici funkce (pokud je dostupná) kvůli jménům parametrů */
@@ -1229,8 +1168,7 @@ static char* gen_func_call(function_call_node_ext* node){
         /* vyhodnotit argument */
         char* arg_value = generate_expression(arg->exp);
         if(!arg_value){
-            print_error(99);
-            exit(99);
+            print_error();
         }
 
         /* zjistit jméno parametru z definice, pokud existuje */
@@ -1251,13 +1189,13 @@ static char* gen_func_call(function_call_node_ext* node){
         if(pname){
             size_t tf_len = strlen("TF@") + strlen(pname) + 1;
             tfname = malloc(tf_len);
-            if(!tfname){ free(arg_value); print_error(99); exit(99); }
+            if(!tfname){ free(arg_value); print_error();}
             snprintf(tfname, tf_len, "TF@%s", pname);
         } else {
             char buf[32];
             snprintf(buf, sizeof(buf), "TF@%%arg%d", arg_index);
             tfname = malloc(strlen(buf) + 1);
-            if(!tfname){ free(arg_value); print_error(99); exit(99); }
+            if(!tfname){ free(arg_value); print_error();}
             strcpy(tfname, buf);
         }
 
@@ -1337,8 +1275,7 @@ static char* gen_string(string_node_ext* node){
 
     char* out = malloc(total_len);
     if(!out){
-        print_error(99);
-        exit(99);
+        print_error();
     }
 
     char *p = out;
@@ -1353,8 +1290,7 @@ static char* gen_string(string_node_ext* node){
             int written = snprintf(p, 5, "\\%03u", (unsigned)c);
             if(written != 4){
                 free(out);
-                print_error(99);
-                exit(99);
+                print_error();
             }
             p+= 4;
         }
@@ -1366,14 +1302,8 @@ static char* gen_string(string_node_ext* node){
 }
 
 static char* gen_ifj_call(ifj_call_node_ext* node){
-    if(node == NULL){
-        print_error(99);
-        exit(99);
-    }
-
-    if(node->func_name_token.rt == NULL || node->func_name_token.rt->str == NULL){
-        print_error(99);
-        exit(99);
+    if(node == NULL || node->func_name_token.rt == NULL || node->func_name_token.rt->str == NULL){
+        print_error();
     }
 
     const char* rawname = node->func_name_token.rt->str;
@@ -1395,16 +1325,14 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
 // --- WRITE (one argument, no meaningful return) ---
     if(strcmp(name, "write") == 0){
         if(argc != 1){
-            print_error(4); // wrong number of params
-            exit(4);
+            print_error();
         }
 
         // evaluate argument
         ast_argument_node_ext* arg = node->args_head;
         char* val = generate_expression(arg->exp);
         if(!val){
-            print_error(99);
-            exit(99);
+            print_error();
         }
 
         // WRITE value
@@ -1436,8 +1364,7 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
     // --- READ INT / aliases: readInt, inputi, readNum (return int) ---
     if(strcmp(name, "readInt") == 0 || strcmp(name, "inputi") == 0 || strcmp(name, "readNum") == 0){
         if(argc != 0){
-            print_error(4);
-            exit(4);
+            print_error();
         }
         char* tmp = new_tmp();
         struct operand rop[2];
@@ -1452,8 +1379,7 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
     // --- READ DOUBLE / alias inputf (return float) ---
     if(strcmp(name, "readDouble") == 0 || strcmp(name, "inputf") == 0){
         if(argc != 0){
-            print_error(4);
-            exit(4);
+            print_error();
         }
         char* tmp = new_tmp();
         struct operand rop[2];
@@ -1468,8 +1394,7 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
     // --- READ STRING / alias inputs (return string) ---
     if(strcmp(name, "readString") == 0 || strcmp(name, "inputs") == 0){
         if(argc != 0){
-            print_error(4);
-            exit(4);
+            print_error();
         }
         char* tmp = new_tmp();
         struct operand rop[2];
@@ -1484,8 +1409,7 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
     // --- READ BOOL (return bool) ---
     if(strcmp(name, "readBool") == 0){
         if(argc != 0){
-            print_error(4);
-            exit(4);
+            print_error();
         }
         char* tmp = new_tmp();
         struct operand rop[2];
@@ -1498,8 +1422,7 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
     }
 
     // If function not recognized, error
-    print_error(99);
-    exit(99);
+    print_error();
 }
 
 static char* gen_paren(paren_node_ext* node){
