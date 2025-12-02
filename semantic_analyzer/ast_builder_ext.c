@@ -1,8 +1,8 @@
 /*
-* Projekt: IFJ25 Compiler
-* Soubor: ast_builder_ext.c
-* Autor: xkolaca00 (Adam Kolacek)
-*/
+ * Project: IFJ25 Compiler
+ * File: ast_builder_ext.c
+ * Author: xkolaca00 (Adam Kolacek)
+ */
 
 #include "ast_builder_ext.h"
 #include "semantic_errors.h"
@@ -46,13 +46,13 @@ static data_type get_node_type(ast_node_ext* node) {
     if (!node) return DT_NONE;
 
     switch (node->type) {
-        // Literály
+        // Literals
         case EXP_NUMBER_EXT: return DT_NUMBER;
         case EXP_STRING_EXT: return DT_STRING;
         case EXP_BOOL_EXT:   return DT_BOOL;
         case EXP_NULL_EXT:   return DT_NULL;
 
-        // Identifikátory - typ bereme z tabulky symbolů
+        // Identifiers - type taken from symbol table
         case EXP_LOCAL_ID_EXT: {
             local_id_node_ext* n = (local_id_node_ext*)node;
             return n->sym_entry ? n->sym_entry->data_type : DT_NONE;
@@ -62,7 +62,7 @@ static data_type get_node_type(ast_node_ext* node) {
             return n->sym_entry ? n->sym_entry->data_type : DT_NONE;
         }
 
-        // Volání funkcí - návratový typ funkce
+        // Function calls - return type of function
         case EXP_FUNC_CALL_EXT: {
             function_call_node_ext* n = (function_call_node_ext*)node;
             return n->sym_entry ? n->sym_entry->data_type : DT_NULL; 
@@ -72,21 +72,26 @@ static data_type get_node_type(ast_node_ext* node) {
             return n->builtin_info ? n->builtin_info->data_type : DT_NULL;
         }
 
-        // Výsledek binární operace
+        // Binary operation result
         case EXP_BINARY_OP_EXT: {
             binary_op_node_ext* n = (binary_op_node_ext*)node;
             switch (n->token.type) {
-                // Aritmetika vrací Number (nebo String u +)
-                // Zde zjednodušujeme: pokud nevíme přesně (kvůli +), vrátíme Number,
-                // přesnou kontrolu dělá build_expression
+                // Arithmetic returns Number (or String for +)
+                // Simplified here: if not sure (due to +), return Number,
+                // exact checking done in build_expression
                 case TT_MINUS: 
                 case TT_MUL: 
                 case TT_DIV: 
                     return DT_NUMBER;
-                case TT_PLUS:
+                case TT_PLUS: {
+                    binary_op_node_ext* n = (binary_op_node_ext*)node;
+                    if (get_node_type(n->left) == DT_STRING) {
+                        return DT_STRING;
+                    }
                     return DT_NUMBER;
-
-                // Relační a Logické operátory VŽDY vrací Bool
+                }
+                    
+                // Relational and Logical operators ALWAYS return Bool
                 case TT_LESSER:
                 case TT_GREATER:
                 case TT_LESSER_EQ:
@@ -101,11 +106,11 @@ static data_type get_node_type(ast_node_ext* node) {
             }
         }
 
-        // Výsledek unární operace
+        // Unary operation result
         case EXP_UNARY_OP_EXT: {
             unary_op_node_ext* n = (unary_op_node_ext*)node;
-            if (n->token.type == TT_NOT) return DT_BOOL; // !x vrací Bool
-            // Unární mínus vrací Number
+            if (n->token.type == TT_NOT) return DT_BOOL; // !x returns Bool
+            // Unary minus returns Number
             return DT_NUMBER; 
         }
 
@@ -137,9 +142,9 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
     switch (stmt->type) {
         case STA_CLASS: {
             class_node* old_cls = (class_node*)stmt;
-            // Rekurzivně zpracujeme vnitřek třídy
+            // Recursively process class interior
             ast_statement_node_ext* new_block = build_statement(old_cls->block, ctx);
-            // Vytvoříme uzel třídy
+            // Create class node
             return create_class_node_ext(old_cls->name_token, new_block);
         }
 
@@ -364,40 +369,40 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
         case STA_GETTER: {
             getter_node* old_getter = (getter_node*)stmt;
-            char* func_name = safe_get_id(old_getter->name_token); // Použijeme safe_get_id
+            char* func_name = safe_get_id(old_getter->name_token); // Use safe_get_id
 
-            // Kontext - název aktuální funkce/getteru
+            // Context - name of current function/getter
             const char* prev_func = ctx->current_func_name;
             ctx->current_func_name = func_name;
 
-            // Vytvoříme nový scope pro tělo getteru
+            // Create new scope for getter body
             symtable_t getter_scope;
             symtable_init(&getter_scope);
             scope_stack_push(&ctx->local_stack, getter_scope);
 
-            // Gettery nemají parametry, takže přeskočíme zpracování parametrů
+            // Getters have no parameters, skip parameter processing
 
-            // Zpracování těla
+            // Process body
             ast_statement_node_ext* new_body = NULL;
             if (old_getter->block != NULL) {
                 new_body = build_statement(old_getter->block, ctx);
             }
 
-            // Uložíme odkaz na lokální tabulku symbolů (pro generátor)
+            // Store reference to local symbol table (for generator)
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
             
-            // Vytvoření uzlu
+            // Create node
             getter_node_ext* new_getter_node = (getter_node_ext*)create_getter_node_ext(
                 old_getter->name_token, 
                 new_body
             );
             
-            // Najdeme záznam v globální tabulce (vložil ho tam semantic_analyzer.c v 1. průchodu)
+            // Find entry in global table (inserted by semantic_analyzer.c in 1st pass)
             new_getter_node->sym_entry = symtable_search(ctx->global_tab, func_name);
             
             if (top_ptr) new_getter_node->symtab = *top_ptr;
 
-            // Úklid scopu
+            // Clean up scope
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
 
@@ -406,7 +411,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             return (ast_statement_node_ext*)new_getter_node;
         }
 
-        // --- Přidáno: SETTER ---
+        // --- Added: SETTER ---
         case STA_SETTER: {
             setter_node* old_setter = (setter_node*)stmt;
             char* func_name = safe_get_id(old_setter->name_token);
@@ -418,13 +423,13 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             symtable_init(&setter_scope);
             scope_stack_push(&ctx->local_stack, setter_scope);
 
-            // Zpracování parametru (Setter má vždy právě jeden parametr: "value")
-            // V AST máš 'local_id_node* param', ne seznam.
-            // Musíme ho převést na seznam parametrů pro extended node (nebo ho zpracovat přímo, 
-            // podle toho jak máš definovaný setter_node_ext).
+            // Process parameter (Setter always has exactly one parameter: "value")
+            // In AST you have 'local_id_node* param', not a list.
+            // We need to convert it to parameter list for extended node (or process it directly,
+            // depending on how setter_node_ext is defined).
             
-            // V ast_ext.h má setter_node_ext: "ast_param_node_ext* param;" (seznam nebo jeden?)
-            // Vytvoříme jeden parametr a vložíme do tabulky symbolů.
+            // In ast_ext.h setter_node_ext has: "ast_param_node_ext* param;" (list or single?)
+            // Create one parameter and insert into symbol table.
             
             ast_param_node_ext* new_param_node = NULL;
             
@@ -432,7 +437,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 char* param_name = safe_get_id(old_setter->param->token);
                 
                 symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
-                // Kontrola redefinice (teoreticky setter nemá víc parametrů, ale pro jistotu)
+                // Check for redefinition (theoretically setter doesn't have multiple parameters, but just in case)
                 
                 ST_data param_data;
                 memset(&param_data, 0, sizeof(ST_data));
@@ -453,7 +458,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 new_param_node = create_param_node_ext(param_id);
             }
 
-            // Zpracování těla
+            // Process body
             ast_statement_node_ext* new_body = NULL;
             if (old_setter->block != NULL) {
                 new_body = build_statement(old_setter->block, ctx);
@@ -486,10 +491,10 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
     if (!expr) return NULL;
 
     switch (expr->type) {
-        // ... (EXP_LOCAL_ID zůstává stejný) ...
+        // ... (EXP_LOCAL_ID remains the same) ...
         case EXP_LOCAL_ID: {
-            // ... tvůj původní kód pro ID ...
-            // (zkopíruj si ho sem z minula)
+            // ... your original code for ID ...
+            // (copy it here from before)
             local_id_node* old_id = (local_id_node*)expr;
             char* name = safe_get_id(old_id->token);
             ST_data* data = stack_search_all_scopes(&ctx->local_stack, name);
@@ -516,7 +521,7 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             ast_argument_node* tmp = old_call->args_head;
             while(tmp) { arg_count++; tmp = tmp->next; }
 
-            // FIX: Ifj.write může mít proměnný počet argumentů (resp. libovolný > 0)
+            // FIX: Ifj.write can have variable number of arguments (any > 0)
             if (strcmp(func_name, "Ifj.write") != 0) {
                 if (arg_count != func_data->funct_info.param_count) {
                     fprintf(stderr, "Semantic Error (5): Function '%s' expects %d args, got %d.\n", 
@@ -527,10 +532,10 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
 
             ast_argument_node_ext* new_args = build_arguments(old_call->args_head, ctx);
 
-            // Zde je malý trik: Pokud je to builtin funkce (ST_IFJ_FUNCT), 
-            // můžeme chtít vytvořit uzel IFJ_CALL_EXT místo FUNC_CALL_EXT, 
-            // aby to měl generátor jednodušší. Ale pokud generátor čeká FUNC_CALL, nech to tak.
-            // Pro teď nechávám FUNC_CALL_EXT, jak jsi měl.
+            // Small trick here: If it's a builtin function (ST_IFJ_FUNCT),
+            // we might want to create an IFJ_CALL_EXT node instead of FUNC_CALL_EXT,
+            // to make it easier for generator. But if generator expects FUNC_CALL, leave it.
+            // For now keeping FUNC_CALL_EXT as you had.
             function_call_node_ext* new_call = (function_call_node_ext*)create_function_call_node_ext(NULL, new_args);
             new_call->sym_entry = func_data;
             new_call->id_node = (local_id_node_ext*)create_local_id_node_ext(old_call->id_node->token, NULL);
@@ -544,12 +549,12 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             ast_node_ext* left = build_expression(old_bin->left, ctx);
             ast_node_ext* right = build_expression(old_bin->right, ctx);
 
-            // Zjistíme typy operandů pomocí vylepšené funkce
+            // Get operand types using improved function
             data_type t1 = get_node_type(left);
             data_type t2 = get_node_type(right);
 
-            // Pokud jeden z typů neznáme (např. složitý výraz), nemůžeme staticky kontrolovat vše.
-            // Ale pokud oba známe, musíme kontrolovat.
+            // If we don't know one of the types (e.g., complex expression), cannot statically check everything.
+            // But if we know both, we must check.
             if (t1 != DT_NONE && t2 != DT_NONE) {
                 switch (old_bin->token.type) {
                     case TT_PLUS:
@@ -576,7 +581,7 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                         }
                         break;
                     
-                    // --- DOPLNĚNÍ PRO BOOLTHEN ---
+                    // --- ADDITION FOR BOOLTHEN ---
                     case TT_AND:
                     case TT_OR:
                         if (t1 != DT_BOOL || t2 != DT_BOOL) {
@@ -587,10 +592,10 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                     
                     case TT_EQUAL:
                     case TT_NOT_EQUAL:
-                        // == a != mohou porovnávat cokoliv, ale typy se musí shodovat (nebo jeden je null)
-                        // Pro statickou analýzu: pokud jsou typy různé a ani jeden není null -> varování nebo chyba?
-                        // IFJ25 říká: "Pokud jsou operandy jiného typu, výsledkem je vždy nepravda." 
-                        // -> Takže to NENÍ chyba 6, je to validní výraz (vrátí false).
+                        // == and != can compare anything, but types must match (or one is null)
+                        // For static analysis: if types are different and neither is null -> warning or error?
+                        // IFJ25 says: "If operands are of different type, result is always false."
+                        // -> So this is NOT error 6, it's a valid expression (returns false).
                         break;
 
                     default: break;
@@ -599,21 +604,21 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             return create_binary_op_node_ext(old_bin->token, left, right);
         }
         
-        // --- DOPLNĚNÍ PRO BOOLTHEN (UNARY NOT) ---
+        // --- ADDITION FOR BOOLTHEN (UNARY NOT) ---
         case EXP_UNARY_OP: {
                 unary_op_node* old_unary = (unary_op_node*)expr;
                 ast_node_ext* operand = build_expression(old_unary->exp, ctx);
                 
                 data_type t = get_node_type(operand);
 
-                // Kontrola typu pro negaci !
-                if (old_unary->token.type == TT_NOT) { // Předpokládám TT_NOT nebo '!'
+                // Type checking for negation !
+                if (old_unary->token.type == TT_NOT) { // Assuming TT_NOT or '!'
                     if (t != DT_NONE && t != DT_BOOL) {
                         fprintf(stderr, "Semantic Error (6): Logical NOT (!) requires Bool operand.\n");
                         exit(SEM_TYPE_MISMATCH);
                     }
                 }
-                // Kontrola pro unární mínus -
+                // Checking for unary minus -
                 else if (old_unary->token.type == TT_MINUS) {
                     if (t != DT_NONE && t != DT_NUMBER) {
                         fprintf(stderr, "Semantic Error (6): Unary minus requires Number operand.\n");
@@ -624,7 +629,7 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                 return create_unary_op_node_ext(old_unary->token, operand);
         }
 
-        // ... zbytek (NUMBER, STRING, NULL, BOOL) zůstává stejný ...
+        // ... rest (NUMBER, STRING, NULL, BOOL) remains the same ...
         case EXP_NUMBER: return create_number_node_ext(((number_node*)expr)->token);
         case EXP_STRING: return create_string_node_ext(((string_node*)expr)->token);
         case EXP_NULL:   return create_null_node_ext(((null_node*)expr)->token);
@@ -633,35 +638,47 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
 
         case EXP_GLOBAL_ID: {
             global_id_node* old_glob = (global_id_node*)expr;
-            char* name = safe_get_id(old_glob->token); // Použijeme safe_get_id
+            char* name = safe_get_id(old_glob->token); 
             
-            // Hledáme v globální tabulce
             ST_data* data = symtable_search(ctx->global_tab, name);
+            
+            // Change: Reading non-existent global variable is not an error, returns null.
+            // But we need to register it in the table so generator knows about it.
             if (!data) {
-                fprintf(stderr, "Semantic Error (3): Undefined global variable '%s'.\n", name);
-                exit(SEM_UNDEFINED_VAR);
+                ST_data new_global;
+                memset(&new_global, 0, sizeof(ST_data));
+                new_global.item_type = ST_GLOBAL_VAR;
+                new_global.is_initialized = true; // Implicitly initialized to null
+                new_global.data_type = DT_NULL;   // Default type
+                // new_global.name = name; // If your structure requires name
+                
+                symtable_insert(&ctx->global_tab, name, new_global);
+                
+                // Search again to get pointer to data in table
+                data = symtable_search(ctx->global_tab, name);
             }
+            
             return create_global_id_node_ext(old_glob->token, data);
         }
 
-        // --- 2. Vestavěné funkce (IFJ Call) ---
+        // --- 2. Built-in functions (IFJ Call) ---
         case EXP_IFJ_CALL: {
             ifj_call_node* old_call = (ifj_call_node*)expr;
             char* func_name = safe_get_id(old_call->func_name_token);
 
             ST_data* func_data = symtable_search(ctx->global_tab, func_name);
             if (!func_data) {
-                // Nemělo by nastat díky init_builtins, ale pro jistotu
+                // Shouldn't happen due to init_builtins, but just in case
                 fprintf(stderr, "Semantic Error (3): Undefined builtin function '%s'.\n", func_name);
                 exit(SEM_UNDEFINED_FUNC);
             }
 
-            // Kontrola počtu argumentů
+            // Check argument count
             int arg_count = 0;
             ast_argument_node* tmp = old_call->args_head;
             while(tmp) { arg_count++; tmp = tmp->next; }
 
-            // Ifj.write má variabilní počet argumentů, ostatní kontrolujeme
+            // Ifj.write has variable number of arguments, others we check
             if (strcmp(func_name, "Ifj.write") != 0) {
                 if (arg_count != func_data->funct_info.param_count) {
                     fprintf(stderr, "Semantic Error (5): Builtin '%s' expects %d args, got %d.\n", 
@@ -672,16 +689,16 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
 
             ast_argument_node_ext* new_args = build_arguments(old_call->args_head, ctx);
             
-            // Vytvoříme uzel IFJ_CALL_EXT a napojíme data
+            // Create IFJ_CALL_EXT node and link data
             ast_node_ext* node = create_ifj_call_node_ext(old_call->func_name_token, new_args);
             ((ifj_call_node_ext*)node)->builtin_info = func_data;
             return node;
         }
 
-        // --- 3. Typy (např. operátor 'is') ---
+        // --- 3. Types (e.g., 'is' operator) ---
         case EXP_TYPE: {
             type_node* old_type = (type_node*)expr;
-            // Typy (Num, String) nejsou v tabulce symbolů jako proměnné, stačí předat token
+            // Types (Num, String) are not in symbol table as variables, just pass token
             return create_type_node_ext(old_type->token, NULL);
         }
         default: return NULL;

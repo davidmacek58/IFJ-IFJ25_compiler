@@ -1,8 +1,8 @@
 /*
-*Projekt: Prekladac jazyka IFJ25
-*Soubor: ast-ext.c
-*Autori: xkolaca00 (Adam Koláček),
-*/
+ * Project: IFJ25 Language Compiler
+ * File: ast-ext.c
+ * Authors: xkolaca00 (Adam Koláček),
+ */
 
 #include "ast_ext.h"
 #include "semantic_analyzer.h"
@@ -13,7 +13,7 @@
 
 // --- Helper Functions ---
 
-// Vlastní implementace strdup (protože není v C99 standardu)
+// Custom strdup implementation (not in C99 standard)
 static char* my_strdup(const char* s) {
     if (s == NULL) return NULL;
     size_t len = strlen(s) + 1;
@@ -22,8 +22,8 @@ static char* my_strdup(const char* s) {
     return (char*)memcpy(new_s, s, len);
 }
 
-// POZNÁMKA: Funkci raw_token_dispose jsme zde odstranili, 
-// protože je již definovaná v scanner.c a deklarovaná v scanner.h.
+// NOTE: raw_token_dispose function was removed here, 
+// because it is already defined in scanner.c and declared in scanner.h.
 
 // --- Expression node creation functions ---
 
@@ -65,7 +65,6 @@ ast_node_ext* create_binary_op_node_ext(token_t token, ast_node_ext* left, ast_n
     return (ast_node_ext*)node; 
 }
 
-
 ast_node_ext* create_local_id_node_ext(token_t token, ST_data* sym_entry) {
     local_id_node_ext* node = malloc(sizeof(local_id_node_ext));
     node->base.type = EXP_LOCAL_ID_EXT;
@@ -73,7 +72,6 @@ ast_node_ext* create_local_id_node_ext(token_t token, ST_data* sym_entry) {
     node->sym_entry = sym_entry;
     return (ast_node_ext*)node;
 }
-
 
 ast_node_ext* create_global_id_node_ext(token_t token, ST_data* sym_entry) {
     global_id_node_ext* node = malloc(sizeof(global_id_node_ext));
@@ -83,7 +81,6 @@ ast_node_ext* create_global_id_node_ext(token_t token, ST_data* sym_entry) {
     return (ast_node_ext*)node;
 }
 
-
 ast_node_ext* create_bool_node_ext(token_t token, bool value) {
     bool_node_ext* node = malloc(sizeof(bool_node_ext));
     node->base.type = EXP_BOOL_EXT;
@@ -91,7 +88,6 @@ ast_node_ext* create_bool_node_ext(token_t token, bool value) {
     node->value = value; 
     return (ast_node_ext*)node;
 }
-
 
 ast_node_ext* create_paren_node_ext(ast_node_ext* inner) {
     paren_node_ext* node = malloc(sizeof(paren_node_ext));
@@ -107,7 +103,6 @@ ast_node_ext* create_null_node_ext(token_t token) {
     return (ast_node_ext*)node;
 }
 
-
 ast_node_ext* create_type_node_ext(token_t token, ST_data* sym_entry) {
     type_node_ext* node = malloc(sizeof(type_node_ext));
     node->base.type = EXP_TYPE_EXT;
@@ -116,7 +111,6 @@ ast_node_ext* create_type_node_ext(token_t token, ST_data* sym_entry) {
     return (ast_node_ext*)node;
 }
 
-
 ast_param_node_ext* create_param_node_ext(local_id_node_ext* id) {
     ast_param_node_ext* node = malloc(sizeof(ast_param_node_ext));
     node->id = id;
@@ -124,14 +118,12 @@ ast_param_node_ext* create_param_node_ext(local_id_node_ext* id) {
     return node;
 }
 
-
 ast_argument_node_ext* create_argument_node_ext(ast_node_ext* exp) {
     ast_argument_node_ext* node = malloc(sizeof(ast_argument_node_ext));
     node->exp = exp;
     node->next = NULL;
     return node;
 }
-
 
 ast_node_ext* create_string_node_ext(token_t token) {
     string_node_ext* node = malloc(sizeof(string_node_ext));
@@ -144,7 +136,6 @@ ast_node_ext* create_string_node_ext(token_t token) {
     return (ast_node_ext*)node;
 }
 
-
 ast_node_ext* create_function_call_node_ext(local_id_node_ext* id, ast_argument_node_ext* args) {
     function_call_node_ext* node = malloc(sizeof(function_call_node_ext));
     node->base.type = EXP_FUNC_CALL_EXT;
@@ -153,7 +144,6 @@ ast_node_ext* create_function_call_node_ext(local_id_node_ext* id, ast_argument_
     node->sym_entry = NULL;
     return (ast_node_ext*)node;
 }
-
 
 ast_node_ext* create_ifj_call_node_ext(token_t func_token, ast_argument_node_ext* args) {
     ifj_call_node_ext* node = malloc(sizeof(ifj_call_node_ext));
@@ -164,8 +154,6 @@ ast_node_ext* create_ifj_call_node_ext(token_t func_token, ast_argument_node_ext
     return (ast_node_ext*)node;
 }
 
-
-
 // --- Statement node creation functions ---
 ast_statement_node_ext* create_program_node_ext() {
     program_node_ext* node = malloc(sizeof(program_node_ext));
@@ -175,7 +163,6 @@ ast_statement_node_ext* create_program_node_ext() {
     // symtable_init(&node->symtab); 
     return (ast_statement_node_ext*)node;
 }
-
 
 ast_statement_node_ext* create_if_node_ext(ast_node_ext* cond, ast_statement_node_ext* true_b, ast_statement_node_ext* false_b) {
     if_node_ext* node = malloc(sizeof(if_node_ext));
@@ -197,7 +184,6 @@ ast_statement_node_ext* create_return_node_ext(ast_node_ext* exp) {
     return (ast_statement_node_ext*)node;
 }
 
-
 ast_statement_node_ext* create_block_oneline_node_ext(ast_node_ext* expr) {
     block_oneline_node_ext* node = malloc(sizeof(block_oneline_node_ext));
     node->base.type = STA_BLOCK_ONELINE_EXT;
@@ -206,7 +192,6 @@ ast_statement_node_ext* create_block_oneline_node_ext(ast_node_ext* expr) {
     symtable_init(&node->symtab);
     return (ast_statement_node_ext*)node;
 }
-
 
 ast_statement_node_ext* create_while_node_ext(ast_node_ext* cond, ast_statement_node_ext* block) {
     while_node_ext* node = malloc(sizeof(while_node_ext));
@@ -218,7 +203,6 @@ ast_statement_node_ext* create_while_node_ext(ast_node_ext* cond, ast_statement_
     return (ast_statement_node_ext*)node;
 }
 
-
 ast_statement_node_ext* create_var_node_ext(local_id_node_ext* id_node, type_node_ext* type) {
     var_decl_node_ext* node = malloc(sizeof(var_decl_node_ext));
     node->base.type = STA_VAR_EXT;
@@ -227,7 +211,6 @@ ast_statement_node_ext* create_var_node_ext(local_id_node_ext* id_node, type_nod
     node->type = type;
     return (ast_statement_node_ext*)node;
 }
-
 
 ast_statement_node_ext* create_class_node_ext(token_t name_token, ast_statement_node_ext* block) {
     class_node_ext* node = malloc(sizeof(class_node_ext));
@@ -238,7 +221,6 @@ ast_statement_node_ext* create_class_node_ext(token_t name_token, ast_statement_
     symtable_init(&node->symtab);
     return (ast_statement_node_ext*)node;
 }
-
 
 ast_statement_node_ext* create_function_node_ext(token_t name_token, ast_param_node_ext* params, ast_statement_node_ext* block) {
     function_node_ext* node = malloc(sizeof(function_node_ext));
@@ -251,7 +233,6 @@ ast_statement_node_ext* create_function_node_ext(token_t name_token, ast_param_n
     symtable_init(&node->symtab);
     return (ast_statement_node_ext*)node;
 }
-
 
 ast_statement_node_ext* create_getter_node_ext(token_t name_token, ast_statement_node_ext* block) {
     getter_node_ext* node = malloc(sizeof(getter_node_ext));
@@ -275,7 +256,6 @@ ast_statement_node_ext* create_setter_node_ext(token_t name_token, ast_param_nod
     symtable_init(&node->symtab);
     return (ast_statement_node_ext*)node;
 }
-
 
 ast_statement_node_ext* create_expression_statement_node_ext(ast_node_ext* exp) {
     expression_statement_node_ext* node = malloc(sizeof(expression_statement_node_ext));
@@ -303,13 +283,11 @@ ast_statement_node_ext* create_assignment_node_ext(local_id_node_ext* id_node, a
     return (ast_statement_node_ext*)node;
 }
 
-
 // --- AST free functions ---
 void free_ast_expression_ext(ast_node_ext* exp) {
     if (!exp) return;
 
     switch (exp->type) {
-
         case EXP_NUMBER_EXT: {
             number_node_ext* num = (number_node_ext*)exp;
             raw_token_dispose(num->token.rt);
@@ -365,7 +343,7 @@ void free_ast_expression_ext(ast_node_ext* exp) {
             function_call_node_ext* call_n = (function_call_node_ext*)exp;
             if (call_n->id_node) free_ast_expression_ext((ast_node_ext*)call_n->id_node);
             
-            // Uvolnění seznamu argumentů
+            // Free argument list
             ast_argument_node_ext* a = call_n->args_head;
             while (a) {
                 ast_argument_node_ext* next = a->next;
@@ -405,7 +383,6 @@ void free_ast_expression_ext(ast_node_ext* exp) {
 
     free(exp);
 }
-
 
 void free_ast_statement_ext(ast_statement_node_ext* sta) {
     if (!sta) return;

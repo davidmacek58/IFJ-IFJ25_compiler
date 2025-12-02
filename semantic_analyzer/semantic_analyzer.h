@@ -2,7 +2,7 @@
 /*
 *Projekt: Prekladac jazyka IFJ25
 *Soubor: semantic_analyzer.h
-*Autori: xkolaca00 (Adam Koláček),
+*Autori: xkolaca00 (Adam Kolacek),
 */
 
 #ifndef SEMANTIC_ANALYZER_H
