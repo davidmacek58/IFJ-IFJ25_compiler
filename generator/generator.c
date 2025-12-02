@@ -664,7 +664,7 @@ static void gen_getter(getter_node_ext* node) {
         print_error();
     }
       
-    //The internal logic works pretty much the same as the 
+    //The internal logic works pretty much the same as the gen_func
     const char* gname = NULL;
 
     if (node->sym_entry && node->sym_entry->name) {
@@ -705,11 +705,13 @@ static void gen_getter(getter_node_ext* node) {
     print_instruction("LABEL", 1, jump_op);
 }
 
+//Generates code for a setter method and its implicit return if needed
 static void gen_setter(setter_node_ext* node) {
     if (node == NULL) {
         print_error();
     }
 
+    //The internal logic works pretty much the same as the gen_func and gen_getter
     const char* sname = NULL;
 
     if (node->sym_entry && node->sym_entry->name) {
@@ -733,11 +735,8 @@ static void gen_setter(setter_node_ext* node) {
     struct operand op[1] = {{LABEL, label_name}};
     print_instruction("LABEL", 1, op);
 
-    // definice parametru setteru
     if (node->param && node->param->id && node->param->id->sym_entry) {
-
         const char* pname = node->param->id->sym_entry->name;
-
         char lf[128];
         snprintf(lf, sizeof(lf), "LF@%s", pname);
 
@@ -745,14 +744,14 @@ static void gen_setter(setter_node_ext* node) {
         print_instruction("DEFVAR", 1, dop);
     }
 
-    // tělo setteru
+    // body of the setter
     ast_statement_node_ext* st = node->block;
     while (st != NULL) {
         generate_statement(st);
         st = st->next;
     }
 
-    // implicitní return nil pokud není return
+    //Implicit nil@nil return
     if (!has_return(node->block)) {
         struct operand push_nil[1] = {{SYM, "nil@nil"}};
         print_instruction("PUSHS", 1, push_nil);
@@ -763,17 +762,20 @@ static void gen_setter(setter_node_ext* node) {
     return;
 }
 
+//Generates a standalone expression, stores it into temporary var, then frees it
 static void gen_expression_statement(expression_statement_node_ext* node){
     if(node == NULL || node->exp == NULL){
         print_error();
     }
 
     char* tmp = generate_expression(node->exp);
-    if(tmp)
+    if(tmp){
         free(tmp); 
+    }
 
 }
 
+//Iteratively generates the body of block, similar to main generate_program function
 static void gen_block(block_node_ext* node){
     if (!node) {
         print_error();
@@ -785,6 +787,7 @@ static void gen_block(block_node_ext* node){
         generate_statement(st);
         st = st->next;
     }
+    return;
 }
 
 //Expression genereting functions
@@ -851,9 +854,9 @@ static char* gen_unary_op(unary_op_node_ext* node){
     return result;
 }
 
-//Function which takes a binary op node, generates right and left expression, determines correct operation
-//based on node token type, converts it to ifjcode instruction and prints it.
-//Relust of this is stored in a new temporary variable 
+/*  Function which takes a binary op node, generates right and left expression, determines correct operation
+    based on node token type, converts it to ifjcode instruction and prints it.
+    Result of this is stored in a new temporary variable */
 static char* gen_binary_op(binary_op_node_ext* node){
     if(node == NULL){
         return NULL;
@@ -885,44 +888,47 @@ static char* gen_binary_op(binary_op_node_ext* node){
 
     switch(node->token.type){
         case TT_PLUS:{
-
+            //In case of a PLUS operand, necesarry to print instruction to resolve type of the variables
+            //Then a branch for the case it´s string and a branch in case it´s a number, also generates the jump expressions to detrmine, which one to execute
             struct operand plus_type_ops[2] = {
                 {VAR, op_type},
                 {SYM, left_side}
             };            
 
+            //Instruction to determine type
             print_instruction("TYPE", 2, plus_type_ops);
 
-            int plus_id = new_label();
 
+            //Create label for CONCAT branch and for BINARYEND 
+            int plus_id = new_label();
             char concat_label[32];
             char plus_end[32];
-
             snprintf(concat_label, sizeof(concat_label), "$CONCAT%d", plus_id);
             snprintf(plus_end, sizeof(plus_end), "$BINARYEND%d", plus_id);
 
+            //Emmits jump instruction, if the previous type is string@string
             struct operand plus_comp_ops[3] = {
                 {LABEL, concat_label},
                 {SYM, op_type},
                 {SYM, "string@string"}
             };
-
             print_instruction("JUMPIFEQ", 3, plus_comp_ops);
-            print_instruction("ADD", 3, instr_ops);
 
+            //Prints ADD instruction and a jump instruction to the end 
+            print_instruction("ADD", 3, instr_ops);
             struct operand plus_jump_op[1] = {{LABEL, plus_end}};
             print_instruction("JUMP", 1, plus_jump_op);
             
+            //Prints the concat label and CONCAT isntruction
             struct operand concat_label_op[1] = {{LABEL, concat_label}};
-        
             print_instruction("LABEL", 1, concat_label_op);
             print_instruction("CONCAT", 3, instr_ops);
 
-            //6) vytisknout end            
-
+            //Prints the END label
             struct operand plus_end_label_op[1] = {{LABEL, plus_end}};
             print_instruction("LABEL", 1, plus_end_label_op);
 
+            //Frees all necesarry allocated memory and returns tmp
             free(op_type);
             free(left_side);
             free(right_side);
@@ -936,41 +942,45 @@ static char* gen_binary_op(binary_op_node_ext* node){
             instruction = "MUL";
             break;
         case TT_DIV:{
+            //Same problem asi with PLUS, just between ints or floats (IDIV, DIV)
             struct operand div_type_ops[2] = {
                 {VAR, op_type},
                 {SYM, left_side}
             };
 
+            //Prints instruction to determine if number is int or not
             print_instruction("ISINT", 2, div_type_ops);
 
+            //Creates labels for IDIV and binary end
             int div_id = new_label();
-
             char idiv_label[32];
             char div_end[32];
-
             snprintf(idiv_label, sizeof(idiv_label), "$IDIV%d", div_id);
             snprintf(div_end, sizeof(div_end), "$BINARYEND%d", div_id);
 
+            //Emmits jump instruction, if the previous type is bool@true
             struct operand div_comp_ops[3] = {
                 {LABEL, idiv_label},
                 {SYM, op_type},
                 {SYM, "bool@true"}
             };
-
             print_instruction("JUMPIFEQ", 3, div_comp_ops);
-            struct operand div_jump_op[1] = {{LABEL, div_end}};
 
+            //Prints DIV instruction and a jump instruction to the end 
+            struct operand div_jump_op[1] = {{LABEL, div_end}};
             print_instruction("DIV", 3, instr_ops);
             print_instruction("JUMP", 1, div_jump_op);
             
+            //Prints IDIV label and instruction 
             struct operand idiv_label_op[1] = {{LABEL, idiv_label}};
             print_instruction("LABEL", 1, idiv_label_op);
             print_instruction("IDIV", 3, instr_ops);
        
-
+            //Prints END label
             struct operand div_end_label_op[1] = {{LABEL, div_end}};
             print_instruction("LABEL", 1, div_end_label_op);
 
+            //Frees all necesarry allocated memory and returns tmp
             free(op_type);
             free(left_side);
             free(right_side);
@@ -1011,27 +1021,19 @@ static char* gen_binary_op(binary_op_node_ext* node){
         print_error();
     }
 
-    struct operand op[3];
-    op[0].type = VAR;
-    op[0].value = tmp;
-
-    op[1].type = SYM;
-    op[1].value = left_side;
-
-    op[2].type = SYM;
-    op[2].value = right_side;
+    struct operand op[3] = {
+        {VAR, tmp},
+        {SYM, left_side},
+        {SYM, right_side}
+    };
     
     print_instruction(instruction, 3, op);
 
     if(negate == true){
-        struct operand negop[2];
-
-        negop[0].type = VAR;
-        negop[0].value = tmp;
-        
-        negop[1].type = SYM;
-        negop[1].value = tmp;
-
+        struct operand negop[2] = {
+            {VAR, tmp},
+            {SYM, tmp}
+        };
         print_instruction("NOT", 2, negop);
     }
 
@@ -1043,14 +1045,16 @@ static char* gen_binary_op(binary_op_node_ext* node){
 
 //Function which takes local id node and generates local id expression, ready for ifjcode output
 static char* gen_local_id(local_id_node_ext* node){
-    //Prevents null pointer error, returns nil@nil 
     if(node == NULL || node->sym_entry == NULL || node->sym_entry->name == NULL){
         char *nil_return = malloc(8);
-        if (!nil_return) return NULL;
+        if (!nil_return){
+            return NULL;
+        }
         memcpy(nil_return, "nil@nil", 8);
         return nil_return;
     }
 
+    //Finds the name and prepares the prefix, then combines them into one string and returns it
     const char* name = node->sym_entry->name;
     const char* prefix = "LF@";
 
@@ -1069,6 +1073,7 @@ static char* gen_local_id(local_id_node_ext* node){
     return out;
 }
 
+//Works the exact same as gen_local_id, but instead of LF@ prefix, uses GF@
 static char* gen_global_id(global_id_node_ext* node){
     if(node == NULL || node->sym_entry == NULL || node->sym_entry->name == NULL){
         char *nil_return = malloc(8);
@@ -1078,7 +1083,7 @@ static char* gen_global_id(global_id_node_ext* node){
         memcpy(nil_return, "nil@nil", 8);
         return nil_return;
     }
-
+    
     const char* prefix = "GF@";
     const char* name = node->sym_entry->name;
 
@@ -1097,12 +1102,13 @@ static char* gen_global_id(global_id_node_ext* node){
     return out;
 }
 
-//Function which takes bool literal node and generates bool@ expression, ready for ifjcode output
+//Function which takes bool literal node and generates bool@true/false, ready for ifjcode output
 static char* gen_bool(bool_node_ext* node){
     if(node == NULL){
         return NULL;
     }
 
+    //Takes value from node, if true, returns 'bool@true' string, if false, return 'bool@false' instead
     bool value = node->value;
 
     if(value == true){
@@ -1130,6 +1136,7 @@ static char* gen_bool(bool_node_ext* node){
 
 } 
 
+//Function, which generates the nil@nil expression, which is IFJcode equivalent of NULL
 static char* gen_null(null_node_ext* node){
     if(node == NULL){
         print_error();
@@ -1142,18 +1149,19 @@ static char* gen_null(null_node_ext* node){
     return nil_return;
 }
 
+// Function which generates IFJcode instructions to call a function
 static char* gen_func_call(function_call_node_ext* node){
     if(node == NULL || node->id_node == NULL || node->id_node->sym_entry == NULL){
         print_error();
     }
 
-    /* název funkce */
+    //Gets the function name from node
     const char* func_name = node->id_node->sym_entry->name;
     if(!func_name){
         print_error();
     }
 
-    /* najdi definici funkce (pokud je dostupná) kvůli jménům parametrů */
+    //Finds the function definition and it´s parameters
     function_node_ext* func_def = NULL;
     if(current_program != NULL){
         ast_statement_node_ext* cur = current_program->start;
@@ -1169,20 +1177,20 @@ static char* gen_func_call(function_call_node_ext* node){
         }
     }
 
-    /* 1) CREATEFRAME (připravíme TF) */
+    //Prints instruction to prepare a new frame
     print_instruction("CREATEFRAME", 0, NULL);
 
-    /* 2) pro každý argument: vyhodnotit -> DEFVAR TF@<paramName> -> MOVE TF@name <value> */
+    //For each argument for the function a tf variable is created and a value is set to it
     ast_argument_node_ext* arg = node->args_head;
     int arg_index = 0;
     while(arg != NULL){
-        /* vyhodnotit argument */
+        //Argument evaluation
         char* arg_value = generate_expression(arg->exp);
         if(!arg_value){
             print_error();
         }
 
-        /* zjistit jméno parametru z definice, pokud existuje */
+        //Finds the paramete name
         const char* pname = NULL;
         if(func_def != NULL){
             ast_param_node_ext* p = func_def->params;
@@ -1195,7 +1203,7 @@ static char* gen_func_call(function_call_node_ext* node){
             }
         }
 
-        /* připravit jméno proměnné ve TF, fallback na index pokud název není k dispozici */
+        //Prepares the variable name in TF, if no name is available, fallback to index
         char *tfname = NULL;
         if(pname){
             size_t tf_len = strlen("TF@") + strlen(pname) + 1;
@@ -1210,18 +1218,15 @@ static char* gen_func_call(function_call_node_ext* node){
             strcpy(tfname, buf);
         }
 
-        /* DEFVAR TF@... */
-        struct operand defop[1];
-        defop[0].type = VAR;
-        defop[0].value = tfname;
+        // DEFVAR TF@...
+        struct operand defop[1] = {{VAR, tfname}};
         print_instruction("DEFVAR", 1, defop);
 
-        /* MOVE TF@... <arg_value> */
-        struct operand mv[2];
-        mv[0].type = VAR;
-        mv[0].value = tfname;
-        mv[1].type = SYM;
-        mv[1].value = arg_value;
+        // Moves value to TF@
+        struct operand mv[2] = {
+            {VAR, tfname},
+            {SYM, arg_value}
+        };
         print_instruction("MOVE", 2, mv);
 
         free(tfname);
@@ -1231,27 +1236,25 @@ static char* gen_func_call(function_call_node_ext* node){
         arg_index++;
     }
 
-    /* 3) PUSHFRAME (přenese TF -> LF, parametrům jsou nyní dostupné jako LF@<name>) */
+    //Generate instruction, which pushes frame (generated TF are now available as LF variables)
     print_instruction("PUSHFRAME", 0, NULL);
 
-    /* 4) CALL GF@<func_name> */
+    //Calls the function
     char labelbuf[256];
     snprintf(labelbuf, sizeof(labelbuf), "$%s", func_name);
-    struct operand callop[1];
-    callop[0].type = LABEL;
-    callop[0].value = labelbuf;
+    struct operand callop[1] = {{LABEL, labelbuf}};
     print_instruction("CALL", 1, callop);
 
-    /* 5) vyzvedneme návratovou hodnotu pomocí POPS do nového tempu */
-    char* ret = new_tmp(); /* new_tmp zajistí DEFVAR LF@%tmpX při prvním použití */
-    struct operand popsop[1];
-    popsop[0].type = VAR;
-    popsop[0].value = ret;
+    //Pops retur value
+    char* ret = new_tmp();
+    struct operand popsop[1] = {{VAR, ret}};
     print_instruction("POPS", 1, popsop);
 
     return ret;
 }
 
+//Function which goes through the provided string and replaces any non printable character to its ascii value in the \XYZ decimal format and ads string@ prefix
+//Example "Hello world" -> "Hello\032world"
 static char* gen_string(string_node_ext* node){
     if(node == NULL || node->str == NULL){
         char *nil_return = malloc(8);
@@ -1262,9 +1265,12 @@ static char* gen_string(string_node_ext* node){
         return nil_return;
     }
 
+    //Gets the string from node
     const char* in = node->str;
     size_t in_len = strlen(in);
 
+    //Loops through the entire string for the first time and checks each characters to determine length needed for the final string
+    //If it´sprintable, increments string_len counter by 1, if not, increment it by 4
     unsigned upper_printable_bound = 126;
     unsigned lower_printable_bound = 32;
 
@@ -1279,6 +1285,7 @@ static char* gen_string(string_node_ext* node){
         }
     }
 
+    //Creates prefix and allocates memory for the combined final string and prefix
     const char* prefix = "string@";
 
     size_t prefix_len = strlen(prefix);
@@ -1293,6 +1300,8 @@ static char* gen_string(string_node_ext* node){
     memcpy(p, prefix, prefix_len);
     p+= prefix_len;
 
+    //Loops through the entire string for the first time and replaces each nonprintable character,
+    //with a \ followed by its decimal ascii value, then returns the final string
     for(size_t i = 0; i < in_len; i++){
         unsigned char c = (unsigned char)in[i];
         if(c >= lower_printable_bound && c <= upper_printable_bound && c != '"' && c != '\\'){
@@ -1312,6 +1321,7 @@ static char* gen_string(string_node_ext* node){
     return out;
 }
 
+//Function for generating instructions which represent built in functions 
 static char* gen_ifj_call(ifj_call_node_ext* node){
     if(node == NULL || node->func_name_token.rt == NULL || node->func_name_token.rt->str == NULL){
         print_error();
@@ -1319,7 +1329,7 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
 
     const char* rawname = node->func_name_token.rt->str;
 
-    /* tolerate names like "Ifj.write" or just "write" */
+    //Case for tolerating both write and Ifj.write notation
     const char* name = rawname;
     if(strncmp(rawname, "Ifj.", 4) == 0){
         name = rawname + 4;
@@ -1333,7 +1343,7 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
         a = a->next;
     }
 
-// --- WRITE (one argument, no meaningful return) ---
+// Write with one argument
     if(strcmp(name, "write") == 0){
         if(argc != 1){
             print_error();
@@ -1347,87 +1357,78 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
         }
 
         // WRITE value
-        struct operand wop[1];
-        wop[0].type = SYM;
-        wop[0].value = val;
+        struct operand wop[1] = {{SYM, val}};
         print_instruction("WRITE", 1, wop);
 
         free(val);
 
-        // AUTOMATICKÝ NEWLINE — přidáme vždy
-        struct operand nl[1];
-        nl[0].type = SYM;
-        nl[0].value = "string@\\010";
+        // Automatic newLine - necesarry
+        struct operand nl[1] = {{SYM, "string@\\010"}};
         print_instruction("WRITE", 1, nl);
 
         // write returns no real value
         char* tmp = new_tmp();
-        struct operand mv[2];
-        mv[0].type = VAR;
-        mv[0].value = tmp;
-        mv[1].type = SYM;
-        mv[1].value = "nil@nil";
+        struct operand mv[2] = {
+            {VAR, tmp},
+            {SYM, "nil@nil"}
+        };
         print_instruction("MOVE", 2, mv);
 
         return tmp;
     }
 
-    // --- READ INT / aliases: readInt, inputi, readNum (return int) ---
+    //Read int
     if(strcmp(name, "readInt") == 0 || strcmp(name, "inputi") == 0 || strcmp(name, "readNum") == 0){
         if(argc != 0){
             print_error();
         }
         char* tmp = new_tmp();
-        struct operand rop[2];
-        rop[0].type = VAR;
-        rop[0].value = tmp;
-        rop[1].type = SYM;
-        rop[1].value = "int";
+        struct operand rop[2] = {
+            {VAR, tmp},
+            {SYM, "int"}
+        };
         print_instruction("READ", 2, rop);
         return tmp;
     }
 
-    // --- READ DOUBLE / alias inputf (return float) ---
+    //Read double
     if(strcmp(name, "readDouble") == 0 || strcmp(name, "inputf") == 0){
         if(argc != 0){
             print_error();
         }
         char* tmp = new_tmp();
-        struct operand rop[2];
-        rop[0].type = VAR;
-        rop[0].value = tmp;
-        rop[1].type = SYM;
-        rop[1].value = "float";
+        struct operand rop[2] = {
+            {VAR, tmp},
+            {SYM, "float"}
+        };
         print_instruction("READ", 2, rop);
         return tmp;
     }
 
-    // --- READ STRING / alias inputs (return string) ---
+    //Read string
     if(strcmp(name, "readString") == 0 || strcmp(name, "inputs") == 0){
         if(argc != 0){
             print_error();
         }
         char* tmp = new_tmp();
-        struct operand rop[2];
-        rop[0].type = VAR;
-        rop[0].value = tmp;
-        rop[1].type = SYM;
-        rop[1].value = "string";
+        struct operand rop[2] = {
+            {VAR, tmp},
+            {SYM, "string"}
+        };
         print_instruction("READ", 2, rop);
         return tmp;
     }
 
-    // --- READ BOOL (return bool) ---
+    //Read bool
     if(strcmp(name, "readBool") == 0){
         if(argc != 0){
             print_error();
         }
         char* tmp = new_tmp();
-        struct operand rop[2];
-        rop[0].type = VAR;
-        rop[0].value = tmp;
-        rop[1].type = SYM;
-        rop[1].value = "bool";
+        struct operand rop[2] = {
+            {VAR, tmp},
+            {SYM, "bool"}
+        };
         print_instruction("READ", 2, rop);
         return tmp;
     }
@@ -1439,6 +1440,7 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
     return NULL;
 }
 
+//Parentheses have no syntax in IFJcode, so this function simply generates the inner expression
 static char* gen_paren(paren_node_ext* node){
     return generate_expression(node->inner);
 }
