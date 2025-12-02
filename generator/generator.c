@@ -260,7 +260,6 @@ void generate_program(program_node_ext* program){
 * ======================
 */
 
-
 //Determines what kind of statement node it got and calls corresponding function
 static void generate_statement(ast_statement_node_ext* node){
     switch (node->type){
@@ -440,11 +439,13 @@ static void gen_if(if_node_ext* node){
     return;
 }
 
+///Generates code for a return statement, including evaluating the returned expression and handling frame cleanup
 static void gen_return(return_node_ext* node){
     if(node == NULL){
         print_error();
     }
 
+    //Evaluation of the expression
     char* val = NULL;
     if(node->exp != NULL){
         val = generate_expression(node->exp);
@@ -453,6 +454,7 @@ static void gen_return(return_node_ext* node){
         }
     }
 
+    //Determining, whether to push nil@nil or if there is a return value to be pushed
     struct operand push_op[1];
     if(val == NULL){
         push_op[0].type = SYM;
@@ -465,43 +467,32 @@ static void gen_return(return_node_ext* node){
         free(val);
     }
 
-    /* 2) uklidit lokální rámec funkce a vrátit se */
+    //Clean local frame and 
     print_instruction("POPFRAME", 0, NULL);
     print_instruction("RETURN", 0, NULL);
 }
 
+//Generates code for a while loop, including predefinition of all the temporary variables, condition evaluation, loop labels, and body execution
 static void gen_while(while_node_ext* node){
     if(!node || !node->cond) { 
         print_error(); 
     }
-
-    // 1) Zapamatovat si začátek tempů pro tento while
+    //Stores the initial tmp vars count, counts all the tmp vars needed, predeclares them and finally updates tmp counter
     int start_tmp = tmp_counter;
-
-    // 2) Spočítat počet potřebných tempů
-    int need =
-        count_tmps_in_expression(node->cond) +
-        count_tmps_in_statement(node->block);
-
-    // 3) Před-deklarovat temp proměnné
+    int need = count_tmps_in_expression(node->cond) + count_tmps_in_statement(node->block);
     int target = start_tmp + need;
-
     while (declared_tmps < target) {
         char buf[32];
         snprintf(buf, sizeof(buf), "LF@%%tmp%d", declared_tmps);
 
-        struct operand op[1];
-        op[0].type = VAR;
-        op[0].value = buf;
-
+        struct operand op[1] = {{VAR, buf}};
         print_instruction("DEFVAR", 1, op);
         declared_tmps++;
     }
 
-    // 4) Reset temp_counter → smyčka bude používat POUZE předem deklarované tempy
     tmp_counter = start_tmp;
 
-    // 5) Generování labelů
+    //prepares start and end labels, then prints the start one
     int id = new_label();
     char start_label[32];
     char end_label[32];
@@ -509,11 +500,10 @@ static void gen_while(while_node_ext* node){
     snprintf(start_label, sizeof(start_label), "$WHILE_START%d", id);
     snprintf(end_label, sizeof(end_label), "$WHILE_END%d", id);
 
-    // LABEL start
     struct operand op_start[1] = {{LABEL, start_label}};
     print_instruction("LABEL", 1, op_start);
 
-    // 6) Vyhodnocení podmínky
+    //Expression evaluation
     char* cond = generate_expression(node->cond);
 
     struct operand jump_op[3] = {
@@ -521,28 +511,29 @@ static void gen_while(while_node_ext* node){
         {SYM, cond},
         {SYM, "bool@false"}
     };
-    print_instruction("JUMPIFEQ", 3, jump_op);
 
+    print_instruction("JUMPIFEQ", 3, jump_op);
     free(cond);
 
-    // 7) Tělo smyčky
-    if(node->block)
+    //emmits the loop body, then JUMP instruction and finally the end label
+    if(node->block){
         generate_statement(node->block);
-
-    // 8) Skok zpět
+    }
+    
     struct operand back[1] = {{LABEL, start_label}};
     print_instruction("JUMP", 1, back);
 
-    // 9) LABEL end
     struct operand op_end[1] = {{LABEL, end_label}};
     print_instruction("LABEL", 1, op_end);
 }
 
+// Generates code for a variable declaration and emits a DEFVAR for it
 static void gen_var_decl(var_decl_node_ext* node){
     if(node == NULL || node->type->sym_entry == NULL || node->id_node == NULL || node->type == NULL){
         print_error();
     }
 
+    //Setting the var name and selecting correct prefix
     char* name = node->id_node->sym_entry->name;
     char* prefix;
 
@@ -559,6 +550,7 @@ static void gen_var_decl(var_decl_node_ext* node){
             break;
     }
 
+    //Allocating space for the var name, then connecting the prefix and name
     size_t len = strlen(prefix) + strlen(name) + 1;
     char* varname = malloc(len);
 
@@ -569,16 +561,15 @@ static void gen_var_decl(var_decl_node_ext* node){
     strcpy(varname, prefix);
     strcat(varname, name);
     
-    struct operand op[1];
-    op[0].type = VAR;
-    op[0].value = varname;
-
+    //emmiting DEFVAR and freeing allocated space for var names
+    struct operand op[1] = {{VAR, varname}};
     print_instruction("DEFVAR", 1, op);
 
     free(varname);
     return;
 }
 
+//Generates code for a block containing exactly one expression
 static void gen_block_oneline(block_oneline_node_ext* node){
     if(node == NULL || node->expr == NULL){
         print_error();
@@ -590,35 +581,36 @@ static void gen_block_oneline(block_oneline_node_ext* node){
         print_error();
     }
 
-    // The result is not assigned anywhere (it's a standalone expr),
-    // so we simply free the allocated SYM string.
+    // The result is not assigned anywhere (it's a standalone expr), so we simply free the allocated SYM string
     free(result);
-
+    return;
 }
 
+//Generates code for a class by recursively generating all statements inside its body since classes dont have any semantic meaning
 static void gen_class(class_node_ext* node) {
     if (node == NULL) {
         print_error();
     }
 
-    // Class nemá v IFJcode25 žádnou reprezentaci
-    // Proto jen rekurzivně vygenerujeme její tělo
-
+    //Recursivelly generate the body
     ast_statement_node_ext* st = node->block;
 
     while (st != NULL) {
         generate_statement(st);
         st = st->next;
     }
+
+    return;
 }
 
-static void gen_func(function_node_ext* node)
-{
+//Generates code for a function definition, including labels, body, and implicit return handling
+static void gen_func(function_node_ext* node){
     if(node == NULL){
         print_error();
     }
 
-    /* jméno funkce */
+    //Determines function name, then creates the end function label and prints jump instruction to this label
+    //This is done, because when we first declare the function, we don´t want to execute it right away
     const char* fname = NULL;
     if(node->sym_entry && node->sym_entry->name){
         fname = node->sym_entry->name;
@@ -633,26 +625,26 @@ static void gen_func(function_node_ext* node)
     char buffer[128];
     snprintf(buffer, sizeof(buffer), "$END_%s", fname);
 
-
     char* f_end_name = buffer;
     struct operand jump_op[1] = {{LABEL, f_end_name}};
     print_instruction("JUMP", 1, jump_op);
 
-    /* LABEL GF@<name> */
+
+    //Generates the function name label, used for calling it
     char flabel[256];
     snprintf(flabel, sizeof(flabel), "$%s", fname);
     struct operand lop[1] = { {LABEL, flabel} };
     print_instruction("LABEL", 1, lop);
 
-    /* Vygenerujeme tělo funkce */
+    //Generates body of the function
     ast_statement_node_ext* cur = node->block;
     while(cur){
         generate_statement(cur);
         cur = cur->next;
     }
 
-    /* Pokud funkce nemá žádný return (has_return = false), musíme vrátit implicitní nil.
-       Před RETURN je nutné UDĚLAT POPFRAME (abychom uklidili LF a obnovili volající LF). */
+    //If function doesn´t have any return value, we have to push implicit nil@nil, because if we didn´t
+    //We would try to pop value from empty data stack or we would pop an incorrect one
     if(!has_return(node->block)) {
         struct operand push_nil[1];
         push_nil[0].type = SYM;
@@ -664,44 +656,53 @@ static void gen_func(function_node_ext* node)
     }
 
     print_instruction("LABEL", 1, jump_op);
-
 }
 
+//Generates code for a getter method and its implicit return if needed
 static void gen_getter(getter_node_ext* node) {
     if (node == NULL) {
         print_error();
     }
-
-    // získáme jméno
-    const char* fname = NULL;
+      
+    //The internal logic works pretty much the same as the 
+    const char* gname = NULL;
 
     if (node->sym_entry && node->sym_entry->name) {
-        fname = node->sym_entry->name;      // sym_entry má být "get_x"
+        gname = node->sym_entry->name;
     } else if (node->name_token.rt && node->name_token.rt->str) {
-        fname = node->name_token.rt->str;   // fallback
+        gname = node->name_token.rt->str;
     } else {
         print_error();
     }
 
+    char buffer[128];
+    snprintf(buffer, sizeof(buffer), "$END_%s", gname);
+
+    char* f_end_name = buffer;
+    struct operand jump_op[1] = {{LABEL, f_end_name}};
+    print_instruction("JUMP", 1, jump_op);
+
     char label_name[128];
-    snprintf(label_name, sizeof(label_name), "$%s", fname);
+    snprintf(label_name, sizeof(label_name), "$%s", gname);
 
     struct operand op[1] = {{LABEL, label_name}};
     print_instruction("LABEL", 1, op);
 
-    // tělo getteru má být běžný blok
+    //Generates the getter body
     ast_statement_node_ext* st = node->block;
     while (st != NULL) {
         generate_statement(st);
         st = st->next;
     }
 
-    // implicitní návrat nil, pokud není return
+    // Same as function, implicit nil@nil return
     if (!has_return(node->block)) {
         struct operand push_nil[1] = {{SYM, "nil@nil"}};
         print_instruction("PUSHS", 1, push_nil);
         print_instruction("RETURN", 0, NULL);
     }
+    
+    print_instruction("LABEL", 1, jump_op);
 }
 
 static void gen_setter(setter_node_ext* node) {
@@ -709,18 +710,25 @@ static void gen_setter(setter_node_ext* node) {
         print_error();
     }
 
-    const char* fname = NULL;
+    const char* sname = NULL;
 
     if (node->sym_entry && node->sym_entry->name) {
-        fname = node->sym_entry->name;      // očekává se "set_x"
+            sname = node->sym_entry->name;
     } else if (node->name_token.rt && node->name_token.rt->str) {
-        fname = node->name_token.rt->str;
+        sname = node->name_token.rt->str;
     } else {
         print_error();
     }
+    
+    char buffer[128];
+    snprintf(buffer, sizeof(buffer), "$END_%s", sname);
+
+    char* f_end_name = buffer;
+    struct operand jump_op[1] = {{LABEL, f_end_name}};
+    print_instruction("JUMP", 1, jump_op);
 
     char label_name[128];
-    snprintf(label_name, sizeof(label_name), "$%s", fname);
+    snprintf(label_name, sizeof(label_name), "$%s", sname);
 
     struct operand op[1] = {{LABEL, label_name}};
     print_instruction("LABEL", 1, op);
@@ -750,6 +758,9 @@ static void gen_setter(setter_node_ext* node) {
         print_instruction("PUSHS", 1, push_nil);
         print_instruction("RETURN", 0, NULL);
     }
+
+    print_instruction("LABEL", 1, jump_op);
+    return;
 }
 
 static void gen_expression_statement(expression_statement_node_ext* node){
@@ -1421,8 +1432,11 @@ static char* gen_ifj_call(ifj_call_node_ext* node){
         return tmp;
     }
 
-    // If function not recognized, error
-    print_error();
+    else{
+        print_error();
+    }
+    
+    return NULL;
 }
 
 static char* gen_paren(paren_node_ext* node){
