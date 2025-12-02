@@ -2,7 +2,7 @@
 /*
 *Projekt: Prekladac jazyka IFJ25
 *Soubor: builtins.h
-*Autori: xkolaca00 (Adam Koláček),
+*Autori: xkolaca00 (Adam Kolacek),
 */
 
 #ifndef BUILTINS_H

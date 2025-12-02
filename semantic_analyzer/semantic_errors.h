@@ -1,7 +1,7 @@
 /*
 *Projekt: Prekladac jazyka IFJ25
 *Soubor: semantic-errors.h
-*Autori: xkolaca00 (Adam Koláček),
+*Autori: xkolaca00 (Adam Kolacek),
 */
 
 #ifndef SEMANTIC_ERRORS_H
