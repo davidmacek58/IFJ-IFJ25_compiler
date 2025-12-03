@@ -6,11 +6,11 @@
 
 
 #include <stdio.h>
-#include "parser/parser.h"
-#include "semantic_analyzer/semantic_analyzer.h"
-#include "semantic_analyzer/ast_builder_ext.h"
-#include "semantic_analyzer/ast_ext.h"
-#include "generator/generator.h"
+#include "parser.h"
+#include "semantic_analyzer.h"
+#include "ast_builder_ext.h"
+#include "ast_ext.h"
+#include "generator.h"
 
 int main(void) {
     

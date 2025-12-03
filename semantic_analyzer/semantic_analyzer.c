@@ -155,20 +155,6 @@ program_node_ext* run_semantic_analysis(program_node* root) {
     new_root->symtab = ctx.global_tab; 
     
     ast_statement_node* content_start = root->start;
-    
-    // Same "drill-down" logic as in 1st pass
-    if (content_start != NULL && content_start->type == STA_CLASS) {
-        class_node* cls = (class_node*)content_start;
-        if (cls->block != NULL) {
-            if (cls->block->type == STA_BLOCK) {
-                content_start = ((block_node*)cls->block)->statement_list;
-            } else {
-                content_start = cls->block; 
-            }
-        } else {
-            content_start = NULL; // Empty class
-        }
-    }
 
     // Now send directly the list of functions to the builder
     new_root->start = build_statement_list(content_start, &ctx);

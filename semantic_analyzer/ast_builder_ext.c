@@ -83,13 +83,8 @@ static data_type get_node_type(ast_node_ext* node) {
                 case TT_MUL: 
                 case TT_DIV: 
                     return DT_NUMBER;
-                case TT_PLUS: {
-                    binary_op_node_ext* n = (binary_op_node_ext*)node;
-                    if (get_node_type(n->left) == DT_STRING) {
-                        return DT_STRING;
-                    }
+                case TT_PLUS: 
                     return DT_NUMBER;
-                }
                     
                 // Relational and Logical operators ALWAYS return Bool
                 case TT_LESSER:
@@ -645,17 +640,8 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             // Change: Reading non-existent global variable is not an error, returns null.
             // But we need to register it in the table so generator knows about it.
             if (!data) {
-                ST_data new_global;
-                memset(&new_global, 0, sizeof(ST_data));
-                new_global.item_type = ST_GLOBAL_VAR;
-                new_global.is_initialized = true; // Implicitly initialized to null
-                new_global.data_type = DT_NULL;   // Default type
-                // new_global.name = name; // If your structure requires name
-                
-                symtable_insert(&ctx->global_tab, name, new_global);
-                
-                // Search again to get pointer to data in table
-                data = symtable_search(ctx->global_tab, name);
+                fprintf(stderr, "Semantic Error (3): Undefined global variable '%s'.\n", name);
+                exit(SEM_UNDEFINED_VAR);
             }
             
             return create_global_id_node_ext(old_glob->token, data);
