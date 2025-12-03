@@ -86,10 +86,8 @@ static data_type get_node_type(ast_node_ext* node) {
             switch (n->token.type) {
                 case TT_MINUS: case TT_DIV: return DT_NUMBER;
                 
-                // ZMĚNA: Plus vrací NONE, protože může být String i Number
                 case TT_PLUS: return DT_NONE; 
                 
-                // ZMĚNA: Mul vrací NONE, protože String * Number = String
                 case TT_MUL: return DT_NONE;
 
                 case TT_LESSER: case TT_GREATER: case TT_LESSER_EQ:
