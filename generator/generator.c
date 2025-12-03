@@ -337,7 +337,7 @@ static char* generate_expression(ast_node_ext* exp){
             return gen_paren((paren_node_ext*) exp);
         case EXP_TYPE_EXT:
             print_error();
-            return;
+            return NULL;
 
         default:
             return NULL;
