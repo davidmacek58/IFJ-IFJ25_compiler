@@ -119,14 +119,32 @@ static data_type get_node_type(ast_node_ext* node) {
 }
 
 ast_statement_node_ext* build_statement_list(ast_statement_node* current, semantic_context_t* ctx) {
-    if (current == NULL) return NULL;
+    // 1. Konec seznamu
+    if (current == NULL) {
+        fprintf(stderr, "DEBUG LIST: Narazil jsem na NULL (konec seznamu).\n");
+        return NULL;
+    }
 
+    // Výpis aktuálního stavu pointerů
+    fprintf(stderr, "DEBUG LIST: Zpracovávám uzel typu %d (adresa %p). Jeho 'next' je %p.\n", 
+            current->type, (void*)current, (void*)current->next);
+
+    // 2. Pokus o vytvoření uzlu (transformace)
     ast_statement_node_ext* new_stmt = build_statement(current, ctx);
     
     if (new_stmt != NULL) {
+        fprintf(stderr, "DEBUG LIST: Uzel typu %d vytvořen OK. Volám rekurzi pro další prvek...\n", current->type);
+        
+        // TADY SE DĚJE SPOJENÍ - rekurzivní volání pro zbytek seznamu
         new_stmt->next = build_statement_list(current->next, ctx);
+        
+        fprintf(stderr, "DEBUG LIST: Návrat z rekurze pro typ %d. Nastavil jsem next na %p.\n", 
+                current->type, (void*)new_stmt->next);
+        
         return new_stmt;
     } else {
+        // 3. Uzel se nepodařilo vytvořit (např. neznámý typ), přeskočíme ho
+        fprintf(stderr, "DEBUG LIST: build_statement vrátil NULL pro typ %d! Přeskakuji ho a jdu dál.\n", current->type);
         return build_statement_list(current->next, ctx);
     }
 }
