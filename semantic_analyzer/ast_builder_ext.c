@@ -668,20 +668,46 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             ST_data* data = symtable_search(ctx->global_tab, name);
             
             if (!data) {
-                fprintf(stderr, "Semantic Error (3): Undefined global variable '%s'.\n", name);
-                exit(SEM_UNDEFINED_VAR);
+                // Pokud globální proměnná neexistuje, NEVYHAZOVAT CHYBU.
+                // Musíme ji vytvořit, inicializovat na NULL a vložit do tabulky.
+                ST_data new_global;
+                memset(&new_global, 0, sizeof(ST_data));
+                new_global.item_type = ST_GLOBAL_VAR;
+                new_global.is_initialized = true; // Implicitně null
+                new_global.data_type = DT_NULL;
+                
+                symtable_insert(&ctx->global_tab, name, new_global);
+                
+                // Načteme pointer na nově vložená data
+                data = symtable_search(ctx->global_tab, name);
             }
             
             return create_global_id_node_ext(old_glob->token, data);
         }
 
+        // --- OPRAVA 2: Vestavěné funkce (musí hledat "Ifj.write", ne "write") ---
         case EXP_IFJ_CALL: {
             ifj_call_node* old_call = (ifj_call_node*)expr;
-            char* func_name = safe_get_id(old_call->func_name_token);
+            char* short_name = safe_get_id(old_call->func_name_token);
 
-            ST_data* func_data = symtable_search(ctx->global_tab, func_name);
+            // Vytvoření plného jména "Ifj.<name>"
+            // 5 znaků pro "Ifj." + délka jména + 1 pro \0
+            char* full_name = malloc(strlen(short_name) + 5 + 1);
+            if (!full_name) {
+                fprintf(stderr, "Internal Error: Malloc failed.\n");
+                exit(99);
+            }
+            strcpy(full_name, "Ifj.");
+            strcat(full_name, short_name);
+
+            // Hledáme plné jméno
+            ST_data* func_data = symtable_search(ctx->global_tab, full_name);
+            
+            // Uvolníme pomocný string
+            free(full_name); 
+
             if (!func_data) {
-                fprintf(stderr, "Semantic Error (3): Undefined builtin function '%s'.\n", func_name);
+                fprintf(stderr, "Semantic Error (3): Undefined builtin function 'Ifj.%s'.\n", short_name);
                 exit(SEM_UNDEFINED_FUNC);
             }
 
@@ -689,10 +715,11 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             ast_argument_node* tmp = old_call->args_head;
             while(tmp) { arg_count++; tmp = tmp->next; }
 
-            if (strcmp(func_name, "Ifj.write") != 0) {
+            // Ifj.write má variabilní počet parametrů, nekontrolujeme
+            if (strcmp(short_name, "write") != 0) {
                 if (arg_count != func_data->funct_info.param_count) {
-                    fprintf(stderr, "Semantic Error (5): Builtin '%s' expects %d args, got %d.\n", 
-                            func_name, func_data->funct_info.param_count, arg_count);
+                    fprintf(stderr, "Semantic Error (5): Builtin 'Ifj.%s' expects %d args, got %d.\n", 
+                            short_name, func_data->funct_info.param_count, arg_count);
                     exit(SEM_WRONG_ARG_COUNT); 
                 }
             }
