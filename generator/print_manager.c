@@ -62,6 +62,6 @@ void print_instruction(char *instr_name, unsigned operand_count, struct operand 
 
 /* Function, which prints out an error to the stderr and exits the program with the 99 error code */
 void print_error(){
-    fprintf(stderr, "Error 99: internal generator error", 99);
+    fprintf(stderr, "Error 99: internal generator error");
     exit(99);
 }
