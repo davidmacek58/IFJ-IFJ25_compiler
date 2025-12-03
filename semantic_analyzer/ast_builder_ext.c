@@ -1,8 +1,8 @@
 /*
-* Project: IFJ25 Compiler
-* File: ast_builder_ext.c
-* Author: xkolaca00 (Adam Kolacek)
-*/
+ * Project: IFJ25 Compiler
+ * File: ast_builder_ext.c
+ * Author: xkolaca00 (Adam Kolacek)
+ */
 
 #include "ast_builder_ext.h"
 #include "semantic_errors.h"
@@ -35,6 +35,7 @@ static ast_argument_node_ext* build_arguments(ast_argument_node* old_head, seman
 
 static char* safe_get_id(token_t t) {
     if (t.rt == NULL) {
+        // Vypiseme typ tokenu pro lepsi diagnostiku chyby 99
         fprintf(stderr, "INTERNAL ERROR: Token type %d has no raw data (rt is NULL)!\n", t.type);
         exit(SEM_INTERNAL_ERROR); 
     }
@@ -65,47 +66,53 @@ static data_type get_node_type(ast_node_ext* node) {
             return n->sym_entry ? n->sym_entry->data_type : DT_NONE;
         }
 
-        // Function calls
+        // Functions
         case EXP_FUNC_CALL_EXT: {
-            function_call_node_ext* n = (function_call_node_ext*)node;
-            return n->sym_entry ? n->sym_entry->data_type : DT_NULL; 
-        }
-        case EXP_IFJ_CALL_EXT: {
-            ifj_call_node_ext* n = (ifj_call_node_ext*)node;
-            return n->builtin_info ? n->builtin_info->data_type : DT_NULL;
+            return DT_NONE; // Cannot determine statically for user functions
         }
 
-        // Binary operations
+        // Built-in functions - we know their return types
+        case EXP_IFJ_CALL_EXT: {
+            ifj_call_node_ext* n = (ifj_call_node_ext*)node;
+            char* name = safe_get_id(n->func_name_token);
+            
+            // Returns Number
+            if (strcmp(name, "read_num") == 0 || 
+                strcmp(name, "length") == 0 || 
+                strcmp(name, "ord") == 0 || 
+                strcmp(name, "strcmp") == 0 ||
+                strcmp(name, "floor") == 0) {
+                return DT_NUMBER;
+            }
+            
+            // Returns String
+            if (strcmp(name, "read_str") == 0 || 
+                strcmp(name, "str") == 0 || 
+                strcmp(name, "chr") == 0 || 
+                strcmp(name, "substring") == 0) {
+                return DT_STRING;
+            }
+            
+            // Returns Bool (Extension)
+            if (strcmp(name, "read_bool") == 0) {
+                return DT_BOOL;
+            }
+
+            return DT_NULL;
+        }
+
         case EXP_BINARY_OP_EXT: {
             binary_op_node_ext* n = (binary_op_node_ext*)node;
             switch (n->token.type) {
-                case TT_MINUS: 
-                case TT_MUL: 
-                case TT_DIV: 
-                    return DT_NUMBER;
-                case TT_PLUS: 
-                    return DT_NUMBER; // Simplified (could be string)
-                    
-                // Relational operators return Bool
-                case TT_LESSER:
-                case TT_GREATER:
-                case TT_LESSER_EQ:
-                case TT_GREATER_EQ:
-                case TT_EQUAL:
-                case TT_NOT_EQUAL:
-                    return DT_BOOL;
-
-                // Logical operators (&&, ||) in Wren return one of the operands, not strictly Bool!
-                // So for static analysis, we cannot be sure it is Bool if operands are mixed.
-                case TT_AND:
-                case TT_OR:
-                    return DT_NONE; // Safer than DT_BOOL for strict type check
-
+                case TT_MINUS: case TT_MUL: case TT_DIV: return DT_NUMBER;
+                case TT_PLUS: return DT_NUMBER; // Simplified
+                case TT_LESSER: case TT_GREATER: case TT_LESSER_EQ:
+                case TT_GREATER_EQ: case TT_EQUAL: case TT_NOT_EQUAL: return DT_BOOL;
+                case TT_AND: case TT_OR: return DT_NONE;
                 default: return DT_NONE;
             }
         }
 
-        // Unary operations
         case EXP_UNARY_OP_EXT: {
             unary_op_node_ext* n = (unary_op_node_ext*)node;
             if (n->token.type == TT_NOT) return DT_BOOL; 
@@ -121,26 +128,30 @@ static data_type get_node_type(ast_node_ext* node) {
     }
 }
 
+// Helper to check argument type for builtins
+static void check_builtin_arg_type(const char* func_name, int arg_idx, data_type actual, data_type expected) {
+    if (actual == DT_NONE) return; // Skip check if unknown
+    
+    if (actual != expected) {
+        // Allow Number/String mix only if not strictly forbidden, but typically builtins are strict.
+        // E.g. length(123) is invalid.
+        fprintf(stderr, "Semantic Error (5): Builtin '%s' argument %d expects type %d, got %d.\n", 
+                func_name, arg_idx + 1, expected, actual);
+        exit(SEM_INVALID_IFJ_ARG_TYPE);
+    }
+}
+
 // --- Builder Functions ---
 
 ast_statement_node_ext* build_statement_list(ast_statement_node* current, semantic_context_t* ctx) {
-    if (current == NULL) {
-        // fprintf(stderr, "DEBUG LIST: End of list.\n");
-        return NULL;
-    }
-
-    // fprintf(stderr, "DEBUG LIST: Processing node type %d (addr %p). Next is %p.\n", 
-    //        current->type, (void*)current, (void*)current->next);
+    if (current == NULL) return NULL;
 
     ast_statement_node_ext* new_stmt = build_statement(current, ctx);
     
     if (new_stmt != NULL) {
-        // Recursive call for the next element
         new_stmt->next = build_statement_list(current->next, ctx);
         return new_stmt;
     } else {
-        // Skip current node if it returned NULL
-        // fprintf(stderr, "DEBUG LIST: build_statement returned NULL for type %d. Skipping.\n", current->type);
         return build_statement_list(current->next, ctx);
     }
 }
@@ -152,12 +163,9 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
         case STA_CLASS: {
             class_node* old_cls = (class_node*)stmt;
             
-            // Class body contains a list of functions. Parser gives us a list, not a block.
-            // We need to process the whole list and wrap it in a block node for AST_EXT.
+            // Wrap function list in block
             ast_statement_node_ext* cls_content = build_statement_list(old_cls->block, ctx);
             block_node_ext* cls_block = (block_node_ext*)create_block_node_ext(cls_content);
-            
-            // We can leave symtab empty or init it (create_block_node_ext does init).
             
             return create_class_node_ext(old_cls->name_token, (ast_statement_node_ext*)cls_block);
         }
@@ -180,14 +188,10 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             var_data.is_initialized = true; 
             var_data.data_type = DT_NULL;
 
-            if (current_scope_ptr) {
-                symtable_insert(current_scope_ptr, name, var_data);
-            }
+            if (current_scope_ptr) symtable_insert(current_scope_ptr, name, var_data);
 
             ST_data* stored_data = NULL;
-            if (current_scope_ptr) {
-                stored_data = symtable_search(*current_scope_ptr, name);
-            }
+            if (current_scope_ptr) stored_data = symtable_search(*current_scope_ptr, name);
 
             return create_var_node_ext(
                 (local_id_node_ext*)create_local_id_node_ext(old_var->id_node->token, stored_data),
@@ -203,18 +207,12 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             scope_stack_push(&ctx->local_stack, new_scope);
 
             ast_statement_node_ext* new_list = build_statement_list(old_block->statement_list, ctx);
-
             block_node_ext* new_block = (block_node_ext*)create_block_node_ext(new_list);
             
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
-            if (top_ptr) {
-                new_block->symtab = *top_ptr; 
-            }
+            if (top_ptr) new_block->symtab = *top_ptr; 
 
-            // Cleanup scope stack but keep data alive in new_block->symtab
-            if (ctx->local_stack.top >= 0) {
-                ctx->local_stack.items[ctx->local_stack.top] = NULL;
-            }
+            if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
 
             return (ast_statement_node_ext*)new_block;
@@ -250,11 +248,8 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                         }
                         
                         ast_node_ext* right_expr = build_expression(bin->right, ctx);
-
                         data_type right_type = get_node_type(right_expr);
-                        if (data && right_type != DT_NONE) {
-                            data->data_type = right_type; 
-                        }
+                        if (data && right_type != DT_NONE) data->data_type = right_type; 
                         
                         return (ast_statement_node_ext*)create_assignment_node_ext(
                             (local_id_node_ext*)create_local_id_node_ext(left_id->token, data),
@@ -270,10 +265,9 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
         case STA_IF: {
             if_node* old_if = (if_node*)stmt;
-
             ast_node_ext* new_cond = build_expression(old_if->cond, ctx);
 
-            // True Branch - Needs explicit scope and wrapping
+            // True Branch
             symtable_t true_scope;
             symtable_init(&true_scope);
             scope_stack_push(&ctx->local_stack, true_scope);
@@ -289,7 +283,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             
             ast_statement_node_ext* new_true = (ast_statement_node_ext*)true_block_node;
 
-            // False Branch (optional) - Needs explicit scope and wrapping
+            // False Branch
             ast_statement_node_ext* new_false = NULL;
             if (old_if->false_b != NULL) {
                 symtable_t false_scope;
@@ -319,7 +313,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
             ast_node_ext* new_cond = build_expression(old_while->cond, ctx);
 
-            // While body - Needs explicit scope and wrapping
+            // While body
             symtable_t while_scope;
             symtable_init(&while_scope);
             scope_stack_push(&ctx->local_stack, while_scope);
@@ -334,7 +328,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             scope_stack_pop(&ctx->local_stack);
 
             ast_statement_node_ext* new_block = (ast_statement_node_ext*)body_block;
-
             ctx->inside_loop = previous_loop_state;
 
             return create_while_node_ext(new_cond, new_block);
@@ -412,6 +405,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             
             new_func_node->sym_entry = symtable_search(ctx->global_tab, func_name);
             
+            // Scope belongs to the function
             if (top_ptr) new_func_node->symtab = *top_ptr;
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
@@ -449,7 +443,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             );
             
             new_getter_node->sym_entry = symtable_search(ctx->global_tab, func_name);
-            if (top_ptr) new_getter_node->symtab = *top_ptr;
+            if (top_ptr) new_getter_node->symtab = *top_ptr; 
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
@@ -484,7 +478,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 new_param_node = create_param_node_ext(param_id);
             }
 
-            // Setter Body
             ast_statement_node_ext* body_list = NULL;
             if (old_setter->block != NULL) {
                 body_list = build_statement_list(old_setter->block, ctx);
@@ -582,33 +575,24 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                             exit(SEM_TYPE_MISMATCH);
                         }
                         break;
-                    case TT_MINUS:
-                    case TT_DIV:
-                    case TT_MUL:
+                    case TT_MINUS: case TT_DIV: case TT_MUL:
                         if (t1 != DT_NUMBER || t2 != DT_NUMBER) {
                             fprintf(stderr, "Semantic Error (6): Arithmetic operators require Number operands.\n");
                             exit(SEM_TYPE_MISMATCH);
                         }
                         break;
-                    case TT_LESSER:
-                    case TT_GREATER:
-                    case TT_LESSER_EQ:
-                    case TT_GREATER_EQ:
+                    case TT_LESSER: case TT_GREATER: case TT_LESSER_EQ: case TT_GREATER_EQ:
                         if (t1 != DT_NUMBER || t2 != DT_NUMBER) {
                             fprintf(stderr, "Semantic Error (6): Relational operators require Number operands.\n");
                             exit(SEM_TYPE_MISMATCH);
                         }
                         break;
                     
-                    // --- BOOLTHEN UPDATE ---
-                    case TT_AND:
-                    case TT_OR:
-                        // No strict Bool check required by specification!
-                        // Wren allows 'any' type in logical ops (truthy/falsy logic)
+                    case TT_AND: case TT_OR:
+                        // No strict Bool check required
                         break;
                     
-                    case TT_EQUAL:
-                    case TT_NOT_EQUAL:
+                    case TT_EQUAL: case TT_NOT_EQUAL:
                         break;
 
                     default: break;
@@ -624,8 +608,7 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                 data_type t = get_node_type(operand);
 
                 if (old_unary->token.type == TT_NOT) { 
-                    // BOOLTHEN: '!' works on any type (truthy/falsy)
-                    // If you want strict mode, keep: if (t != DT_NONE && t != DT_BOOL) error...
+                    // No check
                 }
                 else if (old_unary->token.type == TT_MINUS) {
                     if (t != DT_NONE && t != DT_NUMBER) {
@@ -643,6 +626,7 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
         case EXP_BOOL:   return create_bool_node_ext(((bool_node*)expr)->token, ((bool_node*)expr)->value);
         
 
+        // --- GLOBAL ID HANDLING ---
         case EXP_GLOBAL_ID: {
             global_id_node* old_glob = (global_id_node*)expr;
             char* name = safe_get_id(old_glob->token); 
@@ -650,6 +634,7 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             ST_data* data = symtable_search(ctx->global_tab, name);
             
             if (!data) {
+                // If global does not exist, create it (implicitly null)
                 ST_data new_global;
                 memset(&new_global, 0, sizeof(ST_data));
                 new_global.item_type = ST_GLOBAL_VAR;
@@ -657,30 +642,26 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                 new_global.data_type = DT_NULL;
                 
                 symtable_insert(&ctx->global_tab, name, new_global);
-                
                 data = symtable_search(ctx->global_tab, name);
             }
             
             return create_global_id_node_ext(old_glob->token, data);
         }
 
+        // --- IFJ CALL HANDLING ---
         case EXP_IFJ_CALL: {
             ifj_call_node* old_call = (ifj_call_node*)expr;
             char* short_name = safe_get_id(old_call->func_name_token);
 
-
-            char* full_name = malloc(strlen(short_name) + 5 + 1);
+            size_t len = strlen(short_name) + 5; 
+            char* full_name = calloc(len, sizeof(char));
             if (!full_name) {
-                fprintf(stderr, "Internal Error: Malloc failed.\n");
+                fprintf(stderr, "Internal Error: Calloc failed.\n");
                 exit(99);
             }
-            strcpy(full_name, "Ifj.");
-            strcat(full_name, short_name);
+            snprintf(full_name, len, "Ifj.%s", short_name);
 
-            // Searching name
             ST_data* func_data = symtable_search(ctx->global_tab, full_name);
-            
-            // Free help string
             free(full_name); 
 
             if (!func_data) {
@@ -688,11 +669,21 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                 exit(SEM_UNDEFINED_FUNC);
             }
 
+            // Process arguments to get types
+            ast_argument_node_ext* new_args = build_arguments(old_call->args_head, ctx);
+
+            // Count args
             int arg_count = 0;
-            ast_argument_node* tmp = old_call->args_head;
+            ast_argument_node_ext* tmp = new_args;
             while(tmp) { arg_count++; tmp = tmp->next; }
 
-            if (strcmp(short_name, "write") != 0) {
+            // Check arg count
+            if (strcmp(short_name, "write") == 0) {
+                if (arg_count < 1) {
+                     fprintf(stderr, "Semantic Error (5): Ifj.write requires at least 1 argument.\n");
+                     exit(SEM_WRONG_ARG_COUNT);
+                }
+            } else {
                 if (arg_count != func_data->funct_info.param_count) {
                     fprintf(stderr, "Semantic Error (5): Builtin 'Ifj.%s' expects %d args, got %d.\n", 
                             short_name, func_data->funct_info.param_count, arg_count);
@@ -700,10 +691,33 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                 }
             }
 
-            ast_argument_node_ext* new_args = build_arguments(old_call->args_head, ctx);
+            // CHECK ARGUMENT TYPES
+            tmp = new_args;
+            int idx = 0;
+            while (tmp) {
+                data_type arg_type = get_node_type(tmp->exp);
+
+                if (strcmp(short_name, "length") == 0) check_builtin_arg_type("length", idx, arg_type, DT_STRING);
+                else if (strcmp(short_name, "floor") == 0) check_builtin_arg_type("floor", idx, arg_type, DT_NUMBER);
+                else if (strcmp(short_name, "chr") == 0) check_builtin_arg_type("chr", idx, arg_type, DT_NUMBER);
+                else if (strcmp(short_name, "ord") == 0) {
+                    if (idx == 0) check_builtin_arg_type("ord", idx, arg_type, DT_STRING);
+                    if (idx == 1) check_builtin_arg_type("ord", idx, arg_type, DT_NUMBER);
+                }
+                else if (strcmp(short_name, "substring") == 0) {
+                    if (idx == 0) check_builtin_arg_type("substring", idx, arg_type, DT_STRING);
+                    if (idx == 1) check_builtin_arg_type("substring", idx, arg_type, DT_NUMBER);
+                    if (idx == 2) check_builtin_arg_type("substring", idx, arg_type, DT_NUMBER);
+                }
+                else if (strcmp(short_name, "strcmp") == 0) check_builtin_arg_type("strcmp", idx, arg_type, DT_STRING);
+                
+                tmp = tmp->next;
+                idx++;
+            }
             
             ast_node_ext* node = create_ifj_call_node_ext(old_call->func_name_token, new_args);
             ((ifj_call_node_ext*)node)->builtin_info = func_data;
+            
             return node;
         }
 
