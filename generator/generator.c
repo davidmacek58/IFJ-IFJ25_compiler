@@ -237,7 +237,7 @@ void generator_finalize(){
 
 //Initializes generator, then loops through the entire ast-ext, generates the final code and then finalizes
 void generate_program(program_node_ext* program){
-    if(program == NULL || program->start){
+    if(program == NULL || program->start == NULL){
         print_error();
     }
 
@@ -586,18 +586,20 @@ static void gen_block_oneline(block_oneline_node_ext* node){
     return;
 }
 
-//Generates code for a class by recursively generating all statements inside its body since classes dont have any semantic meaning
+//Generates code for a class body 
 static void gen_class(class_node_ext* node) {
     if (node == NULL) {
         print_error();
     }
 
-    //Recursivelly generate the body
-    ast_statement_node_ext* st = node->block;
+    block_node_ext* blk = (block_node_ext*) node->block;
 
-    while (st != NULL) {
-        generate_statement(st);
-        st = st->next;
+    if (blk && blk->base.type == STA_BLOCK_EXT) {
+        ast_statement_node_ext* st = blk->statement_list;
+        while (st != NULL) {
+            generate_statement(st);
+            st = st->next;
+        }
     }
 
     return;
@@ -622,6 +624,17 @@ static void gen_func(function_node_ext* node){
         print_error();
     }
 
+    //Special case for main function, we don´t want to generate any labels or perform any jumps.
+    if(strcmp(fname, "main") == 0){
+        //Generates body of the function
+        ast_statement_node_ext* cur = node->block;
+        while(cur){
+            generate_statement(cur);
+            cur = cur->next;
+        }
+        return;
+    }
+    
     char buffer[128];
     snprintf(buffer, sizeof(buffer), "$END_%s", fname);
 
