@@ -592,17 +592,17 @@ static void gen_class(class_node_ext* node) {
         print_error();
     }
 
-    block_node_ext* blk = (block_node_ext*) node->block;
-
-    if (blk && blk->base.type == STA_BLOCK_EXT) {
-        ast_statement_node_ext* st = blk->statement_list;
-        while (st != NULL) {
-            generate_statement(st);
-            st = st->next;
-        }
+    if (node->block == NULL) {
+        return;
     }
 
+    if (node->block->type != STA_BLOCK_EXT) {
+        print_error();
+    }
+
+    gen_block((block_node_ext*) node->block);
     return;
+
 }
 
 //Generates code for a function definition, including labels, body, and implicit return handling
@@ -627,11 +627,7 @@ static void gen_func(function_node_ext* node){
     //Special case for main function, we don´t want to generate any labels or perform any jumps.
     if(strcmp(fname, "main") == 0){
         //Generates body of the function
-        ast_statement_node_ext* cur = node->block;
-        while(cur){
-            generate_statement(cur);
-            cur = cur->next;
-        }
+        gen_block((block_node_ext*)node->block);
         return;
     }
     
@@ -650,20 +646,13 @@ static void gen_func(function_node_ext* node){
     print_instruction("LABEL", 1, lop);
 
     //Generates body of the function
-    ast_statement_node_ext* cur = node->block;
-    while(cur){
-        generate_statement(cur);
-        cur = cur->next;
-    }
+    gen_block((block_node_ext*)node->block);
 
     //If function doesn´t have any return value, we have to push implicit nil@nil, because if we didn´t
     //We would try to pop value from empty data stack or we would pop an incorrect one
     if(!has_return(node->block)) {
-        struct operand push_nil[1];
-        push_nil[0].type = SYM;
-        push_nil[0].value = "nil@nil";
+        struct operand push_nil[1] = {{SYM, "nil@nil"}};
         print_instruction("PUSHS", 1, push_nil);
-
         print_instruction("POPFRAME", 0, NULL);
         print_instruction("RETURN", 0, NULL);
     }
@@ -702,16 +691,13 @@ static void gen_getter(getter_node_ext* node) {
     print_instruction("LABEL", 1, op);
 
     //Generates the getter body
-    ast_statement_node_ext* st = node->block;
-    while (st != NULL) {
-        generate_statement(st);
-        st = st->next;
-    }
+    gen_block((block_node_ext*)node->block);
 
     // Same as function, implicit nil@nil return
     if (!has_return(node->block)) {
         struct operand push_nil[1] = {{SYM, "nil@nil"}};
         print_instruction("PUSHS", 1, push_nil);
+        print_instruction("POPFRAME", 0, NULL);
         print_instruction("RETURN", 0, NULL);
     }
     
@@ -720,58 +706,44 @@ static void gen_getter(getter_node_ext* node) {
 
 //Generates code for a setter method and its implicit return if needed
 static void gen_setter(setter_node_ext* node) {
-    if (node == NULL) {
-        print_error();
-    }
-
-    //The internal logic works pretty much the same as the gen_func and gen_getter
-    const char* sname = NULL;
+        const char* name = NULL;
 
     if (node->sym_entry && node->sym_entry->name) {
-            sname = node->sym_entry->name;
+        name = node->sym_entry->name;
     } else if (node->name_token.rt && node->name_token.rt->str) {
-        sname = node->name_token.rt->str;
+        name = node->name_token.rt->str;
     } else {
         print_error();
     }
-    
-    char buffer[128];
-    snprintf(buffer, sizeof(buffer), "$END_%s", sname);
 
-    char* f_end_name = buffer;
-    struct operand jump_op[1] = {{LABEL, f_end_name}};
-    print_instruction("JUMP", 1, jump_op);
+    // Jump přes tělo setteru
+    char end_label[128];
+    snprintf(end_label, sizeof(end_label), "$END_%s", name);
 
-    char label_name[128];
-    snprintf(label_name, sizeof(label_name), "$%s", sname);
+    struct operand jmp[1] = {{LABEL, end_label}};
+    print_instruction("JUMP", 1, jmp);
 
-    struct operand op[1] = {{LABEL, label_name}};
-    print_instruction("LABEL", 1, op);
+    // Label setteru
+    char label[128];
+    snprintf(label, sizeof(label), "$%s", name);
 
-    if (node->param && node->param->id && node->param->id->sym_entry) {
-        const char* pname = node->param->id->sym_entry->name;
-        char lf[128];
-        snprintf(lf, sizeof(lf), "LF@%s", pname);
+    struct operand lop[1] = {{LABEL, label}};
+    print_instruction("LABEL", 1, lop);
 
-        struct operand dop[1] = {{VAR, lf}};
-        print_instruction("DEFVAR", 1, dop);
-    }
+    // body of setter
+    gen_block((block_node_ext*) node->block);
 
-    // body of the setter
-    ast_statement_node_ext* st = node->block;
-    while (st != NULL) {
-        generate_statement(st);
-        st = st->next;
-    }
-
-    //Implicit nil@nil return
+    // Implicitní návrat nil@nil pokud chybí return
     if (!has_return(node->block)) {
         struct operand push_nil[1] = {{SYM, "nil@nil"}};
         print_instruction("PUSHS", 1, push_nil);
+
+        print_instruction("POPFRAME", 0, NULL);
         print_instruction("RETURN", 0, NULL);
     }
 
-    print_instruction("LABEL", 1, jump_op);
+    // Konec setteru
+    print_instruction("LABEL", 1, jmp);
     return;
 }
 
