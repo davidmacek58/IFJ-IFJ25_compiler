@@ -1,8 +1,8 @@
 /*
- * Project: IFJ25 Compiler
- * File: ast_builder_ext.c
- * Author: xkolaca00 (Adam Kolacek)
- */
+* Project: IFJ25 Compiler
+* File: ast_builder_ext.c
+* Author: xkolaca00 (Adam Kolacek)
+*/
 
 #include "ast_builder_ext.h"
 #include "semantic_errors.h"
@@ -35,7 +35,6 @@ static ast_argument_node_ext* build_arguments(ast_argument_node* old_head, seman
 
 static char* safe_get_id(token_t t) {
     if (t.rt == NULL) {
-        // Vypiseme typ tokenu pro lepsi diagnostiku chyby 99
         fprintf(stderr, "INTERNAL ERROR: Token type %d has no raw data (rt is NULL)!\n", t.type);
         exit(SEM_INTERNAL_ERROR); 
     }
@@ -50,13 +49,11 @@ static data_type get_node_type(ast_node_ext* node) {
     if (!node) return DT_NONE;
 
     switch (node->type) {
-        // Literals
         case EXP_NUMBER_EXT: return DT_NUMBER;
         case EXP_STRING_EXT: return DT_STRING;
         case EXP_BOOL_EXT:   return DT_BOOL;
         case EXP_NULL_EXT:   return DT_NULL;
 
-        // Identifiers
         case EXP_LOCAL_ID_EXT: {
             local_id_node_ext* n = (local_id_node_ext*)node;
             return n->sym_entry ? n->sym_entry->data_type : DT_NONE;
@@ -66,37 +63,20 @@ static data_type get_node_type(ast_node_ext* node) {
             return n->sym_entry ? n->sym_entry->data_type : DT_NONE;
         }
 
-        // Functions
-        case EXP_FUNC_CALL_EXT: {
-            return DT_NONE; // Cannot determine statically for user functions
-        }
+        case EXP_FUNC_CALL_EXT: return DT_NONE;
 
-        // Built-in functions - we know their return types
         case EXP_IFJ_CALL_EXT: {
             ifj_call_node_ext* n = (ifj_call_node_ext*)node;
             char* name = safe_get_id(n->func_name_token);
             
-            // Returns Number
-            if (strcmp(name, "read_num") == 0 || 
-                strcmp(name, "length") == 0 || 
-                strcmp(name, "ord") == 0 || 
-                strcmp(name, "strcmp") == 0 ||
-                strcmp(name, "floor") == 0) {
-                return DT_NUMBER;
-            }
+            if (strcmp(name, "read_num") == 0 || strcmp(name, "length") == 0 || 
+                strcmp(name, "ord") == 0 || strcmp(name, "strcmp") == 0 ||
+                strcmp(name, "floor") == 0) return DT_NUMBER;
             
-            // Returns String
-            if (strcmp(name, "read_str") == 0 || 
-                strcmp(name, "str") == 0 || 
-                strcmp(name, "chr") == 0 || 
-                strcmp(name, "substring") == 0) {
-                return DT_STRING;
-            }
+            if (strcmp(name, "read_str") == 0 || strcmp(name, "str") == 0 || 
+                strcmp(name, "chr") == 0 || strcmp(name, "substring") == 0) return DT_STRING;
             
-            // Returns Bool (Extension)
-            if (strcmp(name, "read_bool") == 0) {
-                return DT_BOOL;
-            }
+            if (strcmp(name, "read_bool") == 0) return DT_BOOL;
 
             return DT_NULL;
         }
@@ -104,10 +84,17 @@ static data_type get_node_type(ast_node_ext* node) {
         case EXP_BINARY_OP_EXT: {
             binary_op_node_ext* n = (binary_op_node_ext*)node;
             switch (n->token.type) {
-                case TT_MINUS: case TT_MUL: case TT_DIV: return DT_NUMBER;
-                case TT_PLUS: return DT_NUMBER; // Simplified
+                case TT_MINUS: case TT_DIV: return DT_NUMBER;
+                
+                // ZMĚNA: Plus vrací NONE, protože může být String i Number
+                case TT_PLUS: return DT_NONE; 
+                
+                // ZMĚNA: Mul vrací NONE, protože String * Number = String
+                case TT_MUL: return DT_NONE;
+
                 case TT_LESSER: case TT_GREATER: case TT_LESSER_EQ:
                 case TT_GREATER_EQ: case TT_EQUAL: case TT_NOT_EQUAL: return DT_BOOL;
+                
                 case TT_AND: case TT_OR: return DT_NONE;
                 default: return DT_NONE;
             }
@@ -128,26 +115,18 @@ static data_type get_node_type(ast_node_ext* node) {
     }
 }
 
-// Helper to check argument type for builtins
 static void check_builtin_arg_type(const char* func_name, int arg_idx, data_type actual, data_type expected) {
-    if (actual == DT_NONE) return; // Skip check if unknown
-    
+    if (actual == DT_NONE) return;
     if (actual != expected) {
-        // Allow Number/String mix only if not strictly forbidden, but typically builtins are strict.
-        // E.g. length(123) is invalid.
         fprintf(stderr, "Semantic Error (5): Builtin '%s' argument %d expects type %d, got %d.\n", 
                 func_name, arg_idx + 1, expected, actual);
         exit(SEM_INVALID_IFJ_ARG_TYPE);
     }
 }
 
-// --- Builder Functions ---
-
 ast_statement_node_ext* build_statement_list(ast_statement_node* current, semantic_context_t* ctx) {
     if (current == NULL) return NULL;
-
     ast_statement_node_ext* new_stmt = build_statement(current, ctx);
-    
     if (new_stmt != NULL) {
         new_stmt->next = build_statement_list(current->next, ctx);
         return new_stmt;
@@ -162,18 +141,14 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
     switch (stmt->type) {
         case STA_CLASS: {
             class_node* old_cls = (class_node*)stmt;
-            
-            // Wrap function list in block
             ast_statement_node_ext* cls_content = build_statement_list(old_cls->block, ctx);
             block_node_ext* cls_block = (block_node_ext*)create_block_node_ext(cls_content);
-            
             return create_class_node_ext(old_cls->name_token, (ast_statement_node_ext*)cls_block);
         }
 
         case STA_VAR: {
             var_node* old_var = (var_node*)stmt;
             char* name = safe_get_id(old_var->id_node->token);
-
             symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
             symtable_t current_scope = (current_scope_ptr) ? *current_scope_ptr : NULL;
 
@@ -186,10 +161,9 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             memset(&var_data, 0, sizeof(ST_data));
             var_data.item_type = ST_LOCAL_VAR;
             var_data.is_initialized = true; 
-            var_data.data_type = DT_NULL;
+            var_data.data_type = DT_NONE; 
 
             if (current_scope_ptr) symtable_insert(current_scope_ptr, name, var_data);
-
             ST_data* stored_data = NULL;
             if (current_scope_ptr) stored_data = symtable_search(*current_scope_ptr, name);
 
@@ -201,7 +175,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
         case STA_BLOCK: {
             block_node* old_block = (block_node*)stmt;
-
             symtable_t new_scope;
             symtable_init(&new_scope);
             scope_stack_push(&ctx->local_stack, new_scope);
@@ -214,17 +187,18 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
-
             return (ast_statement_node_ext*)new_block;
         }
 
         case STA_EXPRESSION_STATEMENT: {
             expression_statement_node* old_stmt = (expression_statement_node*)stmt;
             
-            // Assignment logic
+            // --- FIX FOR undecVar2 AND GLOBAL ASSIGNMENT ---
             if (old_stmt->exp->type == EXP_BINARY_OP) {
                 binary_op_node* bin = (binary_op_node*)old_stmt->exp;
                 if (bin->token.type == TT_ASSIGN) {
+                    
+                    // Case 1: Local Variable Assignment
                     if (bin->left->type == EXP_LOCAL_ID) {
                         local_id_node* left_id = (local_id_node*)bin->left;
                         char* name = safe_get_id(left_id->token);;
@@ -234,11 +208,11 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                         if (!data && strncmp(name, "__", 2) == 0) {
                             data = symtable_search(ctx->global_tab, name);
                             if (!data) {
-                                // Auto-create global variable
                                 ST_data new_global;
                                 memset(&new_global, 0, sizeof(ST_data));
                                 new_global.item_type = ST_GLOBAL_VAR;
                                 new_global.is_initialized = true;
+                                new_global.data_type = DT_NONE;
                                 symtable_insert(&ctx->global_tab, name, new_global);
                                 data = symtable_search(ctx->global_tab, name);
                             }
@@ -255,6 +229,35 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                             (local_id_node_ext*)create_local_id_node_ext(left_id->token, data),
                             right_expr
                         );
+                    } 
+                    
+                    // Case 2: Global Variable Assignment (FIX FOR undecVar2)
+                    else if (bin->left->type == EXP_GLOBAL_ID) {
+                        global_id_node* left_id = (global_id_node*)bin->left;
+                        char* name = safe_get_id(left_id->token);
+
+                        ST_data* data = symtable_search(ctx->global_tab, name);
+                        if (!data) {
+                            // Create global var if not exists
+                            ST_data new_global;
+                            memset(&new_global, 0, sizeof(ST_data));
+                            new_global.item_type = ST_GLOBAL_VAR;
+                            new_global.is_initialized = true;
+                            new_global.data_type = DT_NONE;
+                            symtable_insert(&ctx->global_tab, name, new_global);
+                            data = symtable_search(ctx->global_tab, name);
+                        }
+
+                        ast_node_ext* right_expr = build_expression(bin->right, ctx);
+                        data_type right_type = get_node_type(right_expr);
+                        if (data && right_type != DT_NONE) data->data_type = right_type;
+
+                        // We reuse create_local_id_node_ext for the assignment node structure, 
+                        // even though it is global data. The generator will handle it based on data item_type.
+                        return (ast_statement_node_ext*)create_assignment_node_ext(
+                            (local_id_node_ext*)create_local_id_node_ext(left_id->token, data),
+                            right_expr
+                        );
                     }
                 }
             }
@@ -267,7 +270,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             if_node* old_if = (if_node*)stmt;
             ast_node_ext* new_cond = build_expression(old_if->cond, ctx);
 
-            // True Branch
             symtable_t true_scope;
             symtable_init(&true_scope);
             scope_stack_push(&ctx->local_stack, true_scope);
@@ -283,7 +285,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             
             ast_statement_node_ext* new_true = (ast_statement_node_ext*)true_block_node;
 
-            // False Branch
             ast_statement_node_ext* new_false = NULL;
             if (old_if->false_b != NULL) {
                 symtable_t false_scope;
@@ -307,13 +308,10 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
         case STA_WHILE: {
             while_node* old_while = (while_node*)stmt;
-
             bool previous_loop_state = ctx->inside_loop;
             ctx->inside_loop = true; 
-
             ast_node_ext* new_cond = build_expression(old_while->cond, ctx);
 
-            // While body
             symtable_t while_scope;
             symtable_init(&while_scope);
             scope_stack_push(&ctx->local_stack, while_scope);
@@ -335,24 +333,20 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
         case STA_RETURN: {
             return_node* old_ret = (return_node*)stmt;
-
             if (ctx->current_func_name == NULL) {
                 fprintf(stderr, "Semantic Error (10): Return statement outside of function.\n");
                 exit(SEM_RETURN_OUTSIDE_FUNCTION);
             }
-
             ast_node_ext* new_expr = NULL;
             if (old_ret->exp != NULL) {
                 new_expr = build_expression(old_ret->exp, ctx);
             }
-
             return create_return_node_ext(new_expr);
         }
 
         case STA_FUNC: {
             function_node* old_func = (function_node*)stmt;
             char* func_name = old_func->name_token.rt->str;
-
             const char* prev_func = ctx->current_func_name;
             ctx->current_func_name = func_name;
 
@@ -366,14 +360,13 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
 
             while (old_param != NULL) {
                 char* param_name = old_param->id->token.rt->str;
-                
                 symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
                 
                 ST_data param_data;
                 memset(&param_data, 0, sizeof(ST_data));
                 param_data.item_type = ST_FUNCT_PARAM;
                 param_data.is_initialized = true;
-                param_data.data_type = DT_NULL;
+                param_data.data_type = DT_NONE;
                 
                 if (current_scope_ptr) symtable_insert(current_scope_ptr, param_name, param_data);
                 ST_data* stored = (current_scope_ptr) ? symtable_search(*current_scope_ptr, param_name) : NULL;
@@ -386,31 +379,22 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 old_param = old_param->next;
             }
 
-            // Function Body
             ast_statement_node_ext* body_list = NULL;
             if (old_func->block != NULL) {
                 body_list = build_statement_list(old_func->block, ctx);
             }
-            
             block_node_ext* body_block = (block_node_ext*)create_block_node_ext(body_list);
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
-            
             ast_statement_node_ext* new_body = (ast_statement_node_ext*)body_block;
             
             function_node_ext* new_func_node = (function_node_ext*)create_function_node_ext(
-                old_func->name_token, 
-                new_params_head, 
-                new_body
+                old_func->name_token, new_params_head, new_body
             );
-            
             new_func_node->sym_entry = symtable_search(ctx->global_tab, func_name);
-            
-            // Scope belongs to the function
             if (top_ptr) new_func_node->symtab = *top_ptr;
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
-
             ctx->current_func_name = prev_func;
 
             return (ast_statement_node_ext*)new_func_node;
@@ -419,7 +403,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
         case STA_GETTER: {
             getter_node* old_getter = (getter_node*)stmt;
             char* func_name = safe_get_id(old_getter->name_token);
-
             const char* prev_func = ctx->current_func_name;
             ctx->current_func_name = func_name;
 
@@ -431,23 +414,18 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             if (old_getter->block != NULL) {
                 body_list = build_statement_list(old_getter->block, ctx);
             }
-            
             block_node_ext* body_block = (block_node_ext*)create_block_node_ext(body_list);
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
-            
             ast_statement_node_ext* new_body = (ast_statement_node_ext*)body_block;
             
             getter_node_ext* new_getter_node = (getter_node_ext*)create_getter_node_ext(
-                old_getter->name_token, 
-                new_body
+                old_getter->name_token, new_body
             );
-            
             new_getter_node->sym_entry = symtable_search(ctx->global_tab, func_name);
             if (top_ptr) new_getter_node->symtab = *top_ptr; 
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
-
             ctx->current_func_name = prev_func;
 
             return (ast_statement_node_ext*)new_getter_node;
@@ -456,7 +434,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
         case STA_SETTER: {
             setter_node* old_setter = (setter_node*)stmt;
             char* func_name = safe_get_id(old_setter->name_token);
-
             const char* prev_func = ctx->current_func_name;
             ctx->current_func_name = func_name;
 
@@ -471,7 +448,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
                 memset(&param_data, 0, sizeof(ST_data));
                 param_data.item_type = ST_FUNCT_PARAM;
                 param_data.is_initialized = true;
-                param_data.data_type = DT_NULL;
+                param_data.data_type = DT_NONE;
                 if (current_scope_ptr) symtable_insert(current_scope_ptr, param_name, param_data);
                 ST_data* stored = (current_scope_ptr) ? symtable_search(*current_scope_ptr, param_name) : NULL;
                 local_id_node_ext* param_id = (local_id_node_ext*)create_local_id_node_ext(old_setter->param->token, stored);
@@ -482,24 +459,18 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             if (old_setter->block != NULL) {
                 body_list = build_statement_list(old_setter->block, ctx);
             }
-            
             block_node_ext* body_block = (block_node_ext*)create_block_node_ext(body_list);
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
-            
             ast_statement_node_ext* new_body = (ast_statement_node_ext*)body_block;
 
             setter_node_ext* new_setter_node = (setter_node_ext*)create_setter_node_ext(
-                old_setter->name_token, 
-                new_param_node, 
-                new_body
+                old_setter->name_token, new_param_node, new_body
             );
-
             new_setter_node->sym_entry = symtable_search(ctx->global_tab, func_name);
             if (top_ptr) new_setter_node->symtab = *top_ptr;
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
-
             ctx->current_func_name = prev_func;
 
             return (ast_statement_node_ext*)new_setter_node;
@@ -540,7 +511,6 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             ast_argument_node* tmp = old_call->args_head;
             while(tmp) { arg_count++; tmp = tmp->next; }
 
-            // FIX: Ifj.write can have variable number of arguments
             if (strcmp(func_name, "Ifj.write") != 0) {
                 if (arg_count != func_data->funct_info.param_count) {
                     fprintf(stderr, "Semantic Error (5): Function '%s' expects %d args, got %d.\n", 
@@ -550,7 +520,6 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
             }
 
             ast_argument_node_ext* new_args = build_arguments(old_call->args_head, ctx);
-
             function_call_node_ext* new_call = (function_call_node_ext*)create_function_call_node_ext(NULL, new_args);
             new_call->sym_entry = func_data;
             new_call->id_node = (local_id_node_ext*)create_local_id_node_ext(old_call->id_node->token, NULL);
@@ -560,7 +529,6 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
 
         case EXP_BINARY_OP: {
             binary_op_node* old_bin = (binary_op_node*)expr;
-
             ast_node_ext* left = build_expression(old_bin->left, ctx);
             ast_node_ext* right = build_expression(old_bin->right, ctx);
 
@@ -569,13 +537,27 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
 
             if (t1 != DT_NONE && t2 != DT_NONE) {
                 switch (old_bin->token.type) {
+                    // FIX FOR ERROR 6 (String Concat):
                     case TT_PLUS:
                         if (!((t1 == DT_NUMBER && t2 == DT_NUMBER) || (t1 == DT_STRING && t2 == DT_STRING))) {
                             fprintf(stderr, "Semantic Error (6): Invalid operands for '+' (Num+Num or Str+Str).\n");
                             exit(SEM_TYPE_MISMATCH);
                         }
                         break;
-                    case TT_MINUS: case TT_DIV: case TT_MUL:
+                    
+                    // FIX FOR ERROR 6 (String Mult):
+                    case TT_MUL:
+                        if ( (t1 == DT_NUMBER && t2 == DT_NUMBER) || 
+                            (t1 == DT_STRING && t2 == DT_NUMBER) || 
+                            (t1 == DT_NUMBER && t2 == DT_STRING) ) {
+                            // OK
+                        } else {
+                            fprintf(stderr, "Semantic Error (6): Invalid operands for '*'.\n");
+                            exit(SEM_TYPE_MISMATCH);
+                        }
+                        break;
+
+                    case TT_MINUS: case TT_DIV:
                         if (t1 != DT_NUMBER || t2 != DT_NUMBER) {
                             fprintf(stderr, "Semantic Error (6): Arithmetic operators require Number operands.\n");
                             exit(SEM_TYPE_MISMATCH);
@@ -587,14 +569,8 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                             exit(SEM_TYPE_MISMATCH);
                         }
                         break;
-                    
-                    case TT_AND: case TT_OR:
-                        // No strict Bool check required
-                        break;
-                    
-                    case TT_EQUAL: case TT_NOT_EQUAL:
-                        break;
-
+                    case TT_AND: case TT_OR: break;
+                    case TT_EQUAL: case TT_NOT_EQUAL: break;
                     default: break;
                 }
             }
@@ -604,11 +580,9 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
         case EXP_UNARY_OP: {
                 unary_op_node* old_unary = (unary_op_node*)expr;
                 ast_node_ext* operand = build_expression(old_unary->exp, ctx);
-                
                 data_type t = get_node_type(operand);
 
                 if (old_unary->token.type == TT_NOT) { 
-                    // No check
                 }
                 else if (old_unary->token.type == TT_MINUS) {
                     if (t != DT_NONE && t != DT_NUMBER) {
@@ -616,7 +590,6 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                         exit(SEM_TYPE_MISMATCH);
                     }
                 }
-                
                 return create_unary_op_node_ext(old_unary->token, operand);
         }
 
@@ -625,34 +598,26 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
         case EXP_NULL:   return create_null_node_ext(((null_node*)expr)->token);
         case EXP_BOOL:   return create_bool_node_ext(((bool_node*)expr)->token, ((bool_node*)expr)->value);
         
-
-        // --- GLOBAL ID HANDLING ---
         case EXP_GLOBAL_ID: {
             global_id_node* old_glob = (global_id_node*)expr;
             char* name = safe_get_id(old_glob->token); 
-            
             ST_data* data = symtable_search(ctx->global_tab, name);
             
             if (!data) {
-                // If global does not exist, create it (implicitly null)
                 ST_data new_global;
                 memset(&new_global, 0, sizeof(ST_data));
                 new_global.item_type = ST_GLOBAL_VAR;
                 new_global.is_initialized = true;
-                new_global.data_type = DT_NULL;
-                
+                new_global.data_type = DT_NONE;
                 symtable_insert(&ctx->global_tab, name, new_global);
                 data = symtable_search(ctx->global_tab, name);
             }
-            
             return create_global_id_node_ext(old_glob->token, data);
         }
 
-        // --- IFJ CALL HANDLING ---
         case EXP_IFJ_CALL: {
             ifj_call_node* old_call = (ifj_call_node*)expr;
             char* short_name = safe_get_id(old_call->func_name_token);
-
             size_t len = strlen(short_name) + 5; 
             char* full_name = calloc(len, sizeof(char));
             if (!full_name) {
@@ -660,7 +625,6 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                 exit(99);
             }
             snprintf(full_name, len, "Ifj.%s", short_name);
-
             ST_data* func_data = symtable_search(ctx->global_tab, full_name);
             free(full_name); 
 
@@ -669,19 +633,15 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                 exit(SEM_UNDEFINED_FUNC);
             }
 
-            // Process arguments to get types
             ast_argument_node_ext* new_args = build_arguments(old_call->args_head, ctx);
-
-            // Count args
             int arg_count = 0;
             ast_argument_node_ext* tmp = new_args;
             while(tmp) { arg_count++; tmp = tmp->next; }
 
-            // Check arg count
             if (strcmp(short_name, "write") == 0) {
                 if (arg_count < 1) {
-                     fprintf(stderr, "Semantic Error (5): Ifj.write requires at least 1 argument.\n");
-                     exit(SEM_WRONG_ARG_COUNT);
+                    fprintf(stderr, "Semantic Error (5): Ifj.write requires at least 1 argument.\n");
+                    exit(SEM_WRONG_ARG_COUNT);
                 }
             } else {
                 if (arg_count != func_data->funct_info.param_count) {
@@ -691,12 +651,10 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                 }
             }
 
-            // CHECK ARGUMENT TYPES
             tmp = new_args;
             int idx = 0;
             while (tmp) {
                 data_type arg_type = get_node_type(tmp->exp);
-
                 if (strcmp(short_name, "length") == 0) check_builtin_arg_type("length", idx, arg_type, DT_STRING);
                 else if (strcmp(short_name, "floor") == 0) check_builtin_arg_type("floor", idx, arg_type, DT_NUMBER);
                 else if (strcmp(short_name, "chr") == 0) check_builtin_arg_type("chr", idx, arg_type, DT_NUMBER);
@@ -710,14 +668,12 @@ ast_node_ext* build_expression(ast_node* expr, semantic_context_t* ctx) {
                     if (idx == 2) check_builtin_arg_type("substring", idx, arg_type, DT_NUMBER);
                 }
                 else if (strcmp(short_name, "strcmp") == 0) check_builtin_arg_type("strcmp", idx, arg_type, DT_STRING);
-                
                 tmp = tmp->next;
                 idx++;
             }
             
             ast_node_ext* node = create_ifj_call_node_ext(old_call->func_name_token, new_args);
             ((ifj_call_node_ext*)node)->builtin_info = func_data;
-            
             return node;
         }
 

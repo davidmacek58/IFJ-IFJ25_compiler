@@ -82,7 +82,10 @@ program_node_ext* run_semantic_analysis(program_node* root) {
             func_data.is_initialized = true; 
             func_data.funct_info.param_count = count_params(func->params);
             func_data.funct_info.is_defined = true;
-            func_data.data_type = DT_NULL; 
+            
+            // FIX for Error 6: Use DT_NONE so we don't strictly check types during recursion
+            func_data.data_type = DT_NONE; 
+            
             func_data.name = name;
 
             symtable_insert(&ctx.global_tab, name, func_data);
@@ -104,7 +107,10 @@ program_node_ext* run_semantic_analysis(program_node* root) {
             func_data.is_initialized = true;
             func_data.funct_info.param_count = 0; // Getters have no parameters
             func_data.funct_info.is_defined = true;
-            func_data.data_type = DT_NULL;
+            
+            // FIX for Error 6
+            func_data.data_type = DT_NONE;
+            
             func_data.name = name;
 
             symtable_insert(&ctx.global_tab, name, func_data);
@@ -126,7 +132,10 @@ program_node_ext* run_semantic_analysis(program_node* root) {
             func_data.is_initialized = true;
             func_data.funct_info.param_count = 1; // Setters always have 1 parameter
             func_data.funct_info.is_defined = true;
-            func_data.data_type = DT_NULL;
+            
+            // FIX for Error 6
+            func_data.data_type = DT_NONE;
+            
             func_data.name = name;
 
             symtable_insert(&ctx.global_tab, name, func_data);
@@ -136,15 +145,13 @@ program_node_ext* run_semantic_analysis(program_node* root) {
     }
 
     // Check for existence of main() function
-    // Must exist and have 0 parameters
     ST_data* main_data = symtable_search(ctx.global_tab, "main");
     if (main_data == NULL) {
         fprintf(stderr, "Error: Missing main function.\n");
-        exit(SEM_UNDEFINED_VAR); // According to specification error 3
+        exit(SEM_UNDEFINED_VAR); 
     }
     if (main_data->funct_info.param_count != 0) {
         fprintf(stderr, "Error: Function main must not have parameters.\n");
-        // There could be discussion about error code, but typically 3 is used (undefined "correct" main)
         exit(SEM_UNDEFINED_VAR); 
     }
 
@@ -152,12 +159,12 @@ program_node_ext* run_semantic_analysis(program_node* root) {
     // --- 2nd PASS: Building function bodies (Statement checking) ---
     
     program_node_ext* new_root = (program_node_ext*)create_program_node_ext();
-    new_root->symtab = ctx.global_tab; 
-    
+
     ast_statement_node* content_start = root->start;
 
-    // Now send directly the list of functions to the builder
     new_root->start = build_statement_list(content_start, &ctx);
+
+    new_root->symtab = ctx.global_tab; 
 
     scope_stack_dispose(&ctx.local_stack);
 
