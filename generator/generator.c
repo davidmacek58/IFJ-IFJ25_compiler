@@ -175,7 +175,10 @@ static int count_tmps_in_statement(ast_statement_node_ext* st) {
 static bool has_return(ast_statement_node_ext* st){
     while (st) {
         if (st->type == STA_RETURN_EXT){
-            return true;
+            return_node_ext* return_node = (return_node_ext*) st;
+            if(return_node->exp != NULL){
+                return true;
+            }
         }
 
         // IF
@@ -529,7 +532,7 @@ static void gen_while(while_node_ext* node){
 
 // Generates code for a variable declaration and emits a DEFVAR for it
 static void gen_var_decl(var_decl_node_ext* node){
-    if(node == NULL || node->type->sym_entry == NULL || node->id_node == NULL || node->type == NULL){
+    if(node == NULL || node->id_node == NULL){
         print_error();
     }
 
@@ -596,11 +599,11 @@ static void gen_class(class_node_ext* node) {
         return;
     }
 
-    if (node->block->type != STA_BLOCK_EXT) {
-        print_error();
+    ast_statement_node_ext* cur_statement = node->block;
+    while(cur_statement != NULL){
+        generate_statement(cur_statement);
+        cur_statement = cur_statement->next;
     }
-
-    gen_block((block_node_ext*) node->block);
     return;
 
 }
@@ -610,7 +613,6 @@ static void gen_func(function_node_ext* node){
     if(node == NULL){
         print_error();
     }
-
     //Determines function name, then creates the end function label and prints jump instruction to this label
     //This is done, because when we first declare the function, we don´t want to execute it right away
     const char* fname = NULL;
@@ -627,7 +629,11 @@ static void gen_func(function_node_ext* node){
     //Special case for main function, we don´t want to generate any labels or perform any jumps.
     if(strcmp(fname, "main") == 0){
         //Generates body of the function
-        gen_block((block_node_ext*)node->block);
+        ast_statement_node_ext* cur_statement = node->block;
+        while(cur_statement != NULL){
+            generate_statement(cur_statement);
+            cur_statement = cur_statement->next;
+        }
         return;
     }
     
@@ -646,7 +652,11 @@ static void gen_func(function_node_ext* node){
     print_instruction("LABEL", 1, lop);
 
     //Generates body of the function
-    gen_block((block_node_ext*)node->block);
+    ast_statement_node_ext* cur_statement = node->block;
+    while(cur_statement != NULL){
+        generate_statement(cur_statement);
+        cur_statement = cur_statement->next;
+    }
 
     //If function doesn´t have any return value, we have to push implicit nil@nil, because if we didn´t
     //We would try to pop value from empty data stack or we would pop an incorrect one
@@ -691,7 +701,11 @@ static void gen_getter(getter_node_ext* node) {
     print_instruction("LABEL", 1, op);
 
     //Generates the getter body
-    gen_block((block_node_ext*)node->block);
+    ast_statement_node_ext* cur_statement = node->block;
+    while(cur_statement != NULL){
+        generate_statement(cur_statement);
+        cur_statement = cur_statement->next;
+    }
 
     // Same as function, implicit nil@nil return
     if (!has_return(node->block)) {
