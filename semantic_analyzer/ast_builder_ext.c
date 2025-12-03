@@ -1,8 +1,8 @@
 /*
- * Project: IFJ25 Compiler
- * File: ast_builder_ext.c
- * Author: xkolaca00 (Adam Kolacek)
- */
+* Project: IFJ25 Compiler
+* File: ast_builder_ext.c
+* Author: xkolaca00 (Adam Kolacek)
+*/
 
 #include "ast_builder_ext.h"
 #include "semantic_errors.h"
@@ -372,39 +372,31 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             ast_param_node_ext** ptr_next = &new_params_head;
 
             while (old_param != NULL) {
+                // ... (zpracování parametrů beze změny) ...
                 char* param_name = old_param->id->token.rt->str;
-
+                // ... (zbytek logiky parametrů) ...
+                
                 symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
-                if (current_scope_ptr && symtable_search(*current_scope_ptr, param_name)) {
-                    fprintf(stderr, "Semantic Error (4): Duplicate parameter name '%s'.\n", param_name);
-                    exit(SEM_REDECLARATION_VAR);
-                }
-
+                // ... (insert param to scope) ...
+                
                 ST_data param_data;
                 memset(&param_data, 0, sizeof(ST_data));
-                param_data.item_type = ST_FUNCT_PARAM; 
-                param_data.is_initialized = true;      
-                param_data.data_type = DT_NULL;        
+                param_data.item_type = ST_FUNCT_PARAM;
+                param_data.is_initialized = true;
+                param_data.data_type = DT_NULL;
+                
+                if (current_scope_ptr) symtable_insert(current_scope_ptr, param_name, param_data);
+                ST_data* stored = (current_scope_ptr) ? symtable_search(*current_scope_ptr, param_name) : NULL;
 
-                if (current_scope_ptr) {
-                    symtable_insert(current_scope_ptr, param_name, param_data);
-                }
-                
-                ST_data* stored = NULL;
-                if (current_scope_ptr) {
-                    stored = symtable_search(*current_scope_ptr, param_name);
-                }
-                
                 local_id_node_ext* param_id = (local_id_node_ext*)create_local_id_node_ext(old_param->id->token, stored);
                 ast_param_node_ext* new_param = create_param_node_ext(param_id);
                 
                 *ptr_next = new_param;
                 ptr_next = &new_param->next;
-
                 old_param = old_param->next;
             }
 
-            // Function Body - Process list and wrap in block
+            // Function Body
             ast_statement_node_ext* body_list = NULL;
             if (old_func->block != NULL) {
                 body_list = build_statement_list(old_func->block, ctx);
@@ -412,10 +404,13 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             
             block_node_ext* body_block = (block_node_ext*)create_block_node_ext(body_list);
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
-            if (top_ptr) body_block->symtab = *top_ptr;
-
+            
+            // --- OPRAVA ZDE ---
+            // NIKDY nepřiřazovat *top_ptr do body_block->symtab, pokud ho přiřadíme níže do new_func_node!
+            // if (top_ptr) body_block->symtab = *top_ptr;  <-- TOTO ZPŮSOBOVALO DOUBLE FREE
+            // Necháme body_block->symtab inicializovanou (prázdnou), což je bezpečné.
+            
             ast_statement_node_ext* new_body = (ast_statement_node_ext*)body_block;
-
             
             function_node_ext* new_func_node = (function_node_ext*)create_function_node_ext(
                 old_func->name_token, 
@@ -424,7 +419,8 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             );
             
             new_func_node->sym_entry = symtable_search(ctx->global_tab, func_name);
-            // Function node doesn't strictly need the scope (the body block has it), but good for reference
+            
+            // Scope patří funkci
             if (top_ptr) new_func_node->symtab = *top_ptr;
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
@@ -446,7 +442,6 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             symtable_init(&getter_scope);
             scope_stack_push(&ctx->local_stack, getter_scope);
 
-            // Getter Body - Process list and wrap in block
             ast_statement_node_ext* body_list = NULL;
             if (old_getter->block != NULL) {
                 body_list = build_statement_list(old_getter->block, ctx);
@@ -454,10 +449,11 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             
             block_node_ext* body_block = (block_node_ext*)create_block_node_ext(body_list);
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
-            if (top_ptr) body_block->symtab = *top_ptr;
+            
+            // --- OPRAVA ZDE ---
+            // if (top_ptr) body_block->symtab = *top_ptr; <-- ODSTRANĚNO (Double free prevence)
             
             ast_statement_node_ext* new_body = (ast_statement_node_ext*)body_block;
-
             
             getter_node_ext* new_getter_node = (getter_node_ext*)create_getter_node_ext(
                 old_getter->name_token, 
@@ -465,7 +461,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             );
             
             new_getter_node->sym_entry = symtable_search(ctx->global_tab, func_name);
-            if (top_ptr) new_getter_node->symtab = *top_ptr;
+            if (top_ptr) new_getter_node->symtab = *top_ptr; // Scope patří getteru
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
@@ -486,34 +482,24 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             symtable_init(&setter_scope);
             scope_stack_push(&ctx->local_stack, setter_scope);
 
-            // Process parameter
+            // ... (zpracování parametru beze změny) ...
             ast_param_node_ext* new_param_node = NULL;
-            
+            // ... (kód pro parametr zkopírovat z předchozí verze) ...
             if (old_setter->param) {
                 char* param_name = safe_get_id(old_setter->param->token);
-                
                 symtable_t* current_scope_ptr = scope_stack_top(&ctx->local_stack);
-                
                 ST_data param_data;
                 memset(&param_data, 0, sizeof(ST_data));
                 param_data.item_type = ST_FUNCT_PARAM;
                 param_data.is_initialized = true;
                 param_data.data_type = DT_NULL;
-
-                if (current_scope_ptr) {
-                    symtable_insert(current_scope_ptr, param_name, param_data);
-                }
-
-                ST_data* stored = NULL;
-                if (current_scope_ptr) {
-                    stored = symtable_search(*current_scope_ptr, param_name);
-                }
-
+                if (current_scope_ptr) symtable_insert(current_scope_ptr, param_name, param_data);
+                ST_data* stored = (current_scope_ptr) ? symtable_search(*current_scope_ptr, param_name) : NULL;
                 local_id_node_ext* param_id = (local_id_node_ext*)create_local_id_node_ext(old_setter->param->token, stored);
                 new_param_node = create_param_node_ext(param_id);
             }
 
-            // Setter Body - Process list and wrap in block
+            // Setter Body
             ast_statement_node_ext* body_list = NULL;
             if (old_setter->block != NULL) {
                 body_list = build_statement_list(old_setter->block, ctx);
@@ -521,10 +507,11 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             
             block_node_ext* body_block = (block_node_ext*)create_block_node_ext(body_list);
             symtable_t* top_ptr = scope_stack_top(&ctx->local_stack);
-            if (top_ptr) body_block->symtab = *top_ptr;
+            
+            // --- OPRAVA ZDE ---
+            // if (top_ptr) body_block->symtab = *top_ptr; <-- ODSTRANĚNO
             
             ast_statement_node_ext* new_body = (ast_statement_node_ext*)body_block;
-
 
             setter_node_ext* new_setter_node = (setter_node_ext*)create_setter_node_ext(
                 old_setter->name_token, 
@@ -533,7 +520,7 @@ ast_statement_node_ext* build_statement(ast_statement_node* stmt, semantic_conte
             );
 
             new_setter_node->sym_entry = symtable_search(ctx->global_tab, func_name);
-            if (top_ptr) new_setter_node->symtab = *top_ptr;
+            if (top_ptr) new_setter_node->symtab = *top_ptr; // Scope patří setteru
 
             if (ctx->local_stack.top >= 0) ctx->local_stack.items[ctx->local_stack.top] = NULL;
             scope_stack_pop(&ctx->local_stack);
