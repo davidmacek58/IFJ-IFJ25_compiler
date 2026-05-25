@@ -1118,19 +1118,19 @@ int start_state(token_t* token, reader* reader, int current_char)
     {
         case (CT_AND):
             err_code=and_state(token,reader);
-            break;
+            break; 
 
         case (CT_OR):
             err_code=or_state(token,reader);
-            break;
+            break; 
 
         case(CT_ZERO):
             err_code=zero_num_state(token,reader);
-            break;
+            break; 
 
         case(CT_NON_ZERO_NUM):
             err_code=non_zero_num_state(token,reader, &current_char);
-            break;
+            break; 
 
         case(CT_LETTER_I):
             err_code=letter_I_state(token,reader);

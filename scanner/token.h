@@ -8,7 +8,7 @@
 #define TOKEN_H
 
 typedef enum{
-    TT_LOCAL_ID, 
+    TT_LOCAL_ID,
     TT_KW_class, 
     TT_KW_if, 
     TT_KW_else, 
